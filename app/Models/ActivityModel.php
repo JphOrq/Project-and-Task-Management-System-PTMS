@@ -9,6 +9,7 @@ class ActivityModel extends Model
 {
     public const SIGNED_IN = 'signed_in';
     public const VERIFIED_SIGN_IN = 'signed_in_verified';
+    public const SIGN_IN_CHALLENGED = 'sign_in_challenged';
     public const PASSWORD_RESET = 'password_reset';
 
     protected $table = 'ptms_activity';
@@ -35,7 +36,7 @@ class ActivityModel extends Model
         return $this->select('id, action, created_at')
             ->groupStart()
                 ->where('actor_id', $accountId)
-                ->whereIn('action', [self::SIGNED_IN, self::VERIFIED_SIGN_IN, self::PASSWORD_RESET])
+                ->whereIn('action', [self::SIGNED_IN, self::VERIFIED_SIGN_IN, self::SIGN_IN_CHALLENGED, self::PASSWORD_RESET])
             ->groupEnd()
             ->orGroupStart()
                 ->where('actor_id', null)

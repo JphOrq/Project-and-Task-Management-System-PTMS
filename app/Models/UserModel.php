@@ -59,7 +59,7 @@ class UserModel extends Model
         ]);
     }
 
-    public function recordLogin(array $account, ?string $ip, bool $verifiedOtp): bool
+    public function recordLogin(array $account, ?string $ip, bool $verifiedOtp, int $signedInAt): bool
     {
         $changes = $verifiedOtp ? ['generated_otp' => null, 'otp_expires' => null] : [];
 
@@ -71,8 +71,11 @@ class UserModel extends Model
             if ($account['ip_address'] !== $history) {
                 $changes['ip_address'] = $history;
             }
-            if (!$verifiedOtp && !in_array($ip, $addresses, true)) {
-                $changes['ip_created'] = date('Y-m-d H:i:s');
+            $recordIpTime = $verifiedOtp
+                ? substr((string) ($account['ip_created'] ?? ''), 0, 10) !== date('Y-m-d', $signedInAt)
+                : !in_array($ip, $addresses, true);
+            if ($recordIpTime) {
+                $changes['ip_created'] = date('Y-m-d H:i:s', $signedInAt);
             }
         }
 

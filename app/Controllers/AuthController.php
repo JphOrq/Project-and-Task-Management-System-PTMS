@@ -265,7 +265,16 @@ class AuthController extends BaseController
         $expires = time() + self::OTP_LIFETIME;
         $version = (int) $account['session_version'];
         $users = new UserModel();
-        if (!$users->issueLoginOtp($id, $version, $digest, $expires)) {
+        $issued = Transaction::run(static function () use ($users, $id, $version, $digest, $expires): ?bool {
+            if (!$users->issueLoginOtp($id, $version, $digest, $expires)) {
+                return null;
+            }
+
+            (new ActivityModel())->record($id, ActivityModel::SIGN_IN_CHALLENGED, 'account', $id, 'Requested a sign-in code');
+
+            return true;
+        });
+        if ($issued === null) {
             return $this->form('login', $values, ['login' => 'Your sign-in changed. Sign in again.'], 409);
         }
 
@@ -297,7 +306,9 @@ class AuthController extends BaseController
             $activity = new ActivityModel();
             $otpEnabled = (string) ($current['2FA'] ?? '') !== '0';
             if ($digest === null && $otpEnabled) {
-                $last = $ip !== null && $ip === UserModel::latestLoginIp($current) ? $activity->latestLoginEvent($id) : null;
+                $sameIpToday = $ip !== null && $ip === UserModel::latestLoginIp($current)
+                    && substr((string) ($current['ip_created'] ?? ''), 0, 10) === $day;
+                $last = $sameIpToday ? $activity->latestLoginEvent($id) : null;
                 if (($last['action'] ?? null) !== ActivityModel::VERIFIED_SIGN_IN
                     || substr($last['created_at'], 0, 10) !== $day) {
                     return ['account' => $current, 'needsOtp' => true];
@@ -308,7 +319,7 @@ class AuthController extends BaseController
                 || !hash_equals((string) $current['generated_otp'], $digest))) {
                 return null;
             }
-            if (!$users->recordLogin($current, $ip, $digest !== null)) {
+            if (!$users->recordLogin($current, $ip, $digest !== null, $now)) {
                 return false;
             }
             $action = $otpEnabled && $ip !== null ? ActivityModel::VERIFIED_SIGN_IN : ActivityModel::SIGNED_IN;
