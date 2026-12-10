@@ -5,12 +5,13 @@ namespace App\Controllers;
 use App\Libraries\AccountSession;
 use App\Libraries\Notifications;
 use App\Libraries\Transaction;
+use App\Libraries\Username;
 use App\Models\ActivityModel;
 use App\Models\RateLimitModel;
 use App\Models\UserModel;
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\HTTP\ResponseInterface;
-use RuntimeException;
 
 class AuthController extends BaseController
 {
@@ -38,19 +39,24 @@ class AuthController extends BaseController
 
     public function register(): ResponseInterface
     {
-        $name = $this->input('name');
+        $firstName = $this->input('first_name');
+        $lastName = $this->input('last_name');
+        $name = $firstName . ' ' . $lastName;
         $email = mb_strtolower($this->input('email'));
         $password = $this->input('password', false);
-        $values = ['name' => $name, 'email' => $email];
+        $values = ['first_name' => $firstName, 'last_name' => $lastName, 'email' => $email];
         if (!$this->allowed('register', 10)) {
             return $this->limited('register', $values);
         }
 
         $errors = $this->validationErrors($values + [
+            'name' => $name,
             'password' => $password,
             'confirmation' => $this->input('confirmation', false),
         ], [
-            'name' => 'required|max_length[100]',
+            'first_name' => ['label' => 'First name', 'rules' => 'required|max_length[100]'],
+            'last_name' => ['label' => 'Last name', 'rules' => 'required|max_length[100]'],
+            'name' => ['label' => 'Combined name', 'rules' => 'max_length[100]'],
             'email' => 'required|valid_email|max_length[254]',
             'password' => self::PASSWORD_RULE,
             'confirmation' => 'required|matches[password]',
@@ -64,23 +70,39 @@ class AuthController extends BaseController
             return $this->form('register', $values, ['email' => 'An account is already registered for this email.'], 422);
         }
 
-        try {
-            Transaction::run(static function () use ($users, $name, $email, $password): void {
-                $id = $users->insert(['name' => $name, 'email' => $email, 'password_hash' => password_hash($password, PASSWORD_ARGON2ID)]);
-                if ($id === false) {
-                    throw new RuntimeException('Unable to register account.');
+        $base = Username::base($firstName, $lastName);
+        $passwordHash = password_hash($password, PASSWORD_ARGON2ID);
+        while (true) {
+            $username = $users->availableUsername($base);
+            try {
+                Transaction::run(static function (BaseConnection $database) use ($users, $name, $username, $email, $passwordHash): void {
+                    $id = $users->insert([
+                        'name' => $name,
+                        'username' => $username,
+                        'email' => $email,
+                        'password_hash' => $passwordHash,
+                    ]);
+                    if ($id === false) {
+                        throw new DatabaseException('Unable to register account.', (int) $database->error()['code']);
+                    }
+                    (new ActivityModel())->record((int) $id, 'registered', 'account', (int) $id, 'Registered an account');
+                });
+                break;
+            } catch (DatabaseException $exception) {
+                if ((int) $exception->getCode() !== 1062) {
+                    throw $exception;
                 }
-                (new ActivityModel())->record((int) $id, 'registered', 'account', (int) $id, 'Registered an account');
-            });
-        } catch (DatabaseException $exception) {
-            if ($users->byEmail($email) === null) {
-                throw $exception;
+                if ($users->byEmail($email) !== null) {
+                    return $this->form('register', $values, ['email' => 'An account is already registered for this email.'], 422);
+                }
+                // Retry only when another registration claimed this username.
+                if ($users->where('username', $username)->first() === null) {
+                    throw $exception;
+                }
             }
-
-            return $this->form('register', $values, ['email' => 'An account is already registered for this email.'], 422);
         }
 
-        return $this->nextPage('login', 'Account created. You can sign in now.');
+        return $this->nextPage('login', "Account created. Your username is {$username}. Sign in with your email.");
     }
 
     public function login(): ResponseInterface

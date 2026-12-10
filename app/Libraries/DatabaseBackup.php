@@ -12,7 +12,7 @@ use RuntimeException;
 class DatabaseBackup
 {
     private const TABLES = [
-        'ptms_users' => ['id', 'name', 'email', 'password_hash', 'role', 'created_at', 'updated_at'],
+        'ptms_users' => ['id', 'name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at'],
         'ptms_projects' => ['id', 'owner_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
         'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
         'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
@@ -32,7 +32,7 @@ class DatabaseBackup
 
             return $tables;
         });
-        $json = json_encode(['version' => 1, 'created_at' => gmdate(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['version' => 2, 'created_at' => gmdate(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $path = $directory . '/ptms-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
@@ -94,18 +94,24 @@ class DatabaseBackup
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || ($backup['version'] ?? null) !== 1 || !is_array($backup['tables'] ?? null)
+            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2], true) || !is_array($backup['tables'] ?? null)
             || array_keys($backup['tables']) !== array_keys(self::TABLES)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
         }
 
+        $legacy = $backup['version'] === 1;
+        $tables = $backup['tables'];
+        $usernames = [];
         foreach (self::TABLES as $table => $fields) {
-            $records = $backup['tables'][$table];
+            $records = $tables[$table];
             if (!is_array($records) || !array_is_list($records)) {
                 throw new RuntimeException('Invalid PTMS backup table.');
             }
-            foreach ($records as $row) {
+            if ($legacy && $table === 'ptms_users') {
+                $fields = array_values(array_diff($fields, ['username']));
+            }
+            foreach ($records as $index => $row) {
                 if (
                     !is_array($row) || array_keys($row) !== $fields
                     || (!is_int($row['id']) && !is_string($row['id'])) || !ctype_digit((string) $row['id'])
@@ -118,7 +124,7 @@ class DatabaseBackup
                     }
                 }
                 $valid = match ($table) {
-                    'ptms_users' => isset(UserModel::ROLES[$row['role']]) && is_string($row['password_hash'])
+                    'ptms_users' => isset(UserModel::ROLES[$row['role']]) && is_string($row['name']) && is_string($row['password_hash'])
                         && password_get_info($row['password_hash'])['algo'] !== null
                         && filter_var($row['email'], FILTER_VALIDATE_EMAIL) !== false,
                     'ptms_projects' => isset(ProjectModel::STATUSES[$row['status']]),
@@ -128,9 +134,18 @@ class DatabaseBackup
                 if (!$valid) {
                     throw new RuntimeException('Invalid PTMS backup record.');
                 }
+                if ($table === 'ptms_users') {
+                    $username = $legacy ? Username::available(Username::fromFullName($row['name']), $usernames) : $row['username'];
+                    if (!is_string($username) || strlen($username) > Username::MAX_LENGTH
+                        || !preg_match('/\A[a-z0-9]+\z/', $username) || isset($usernames[$username])) {
+                        throw new RuntimeException('Invalid or duplicate username in PTMS backup.');
+                    }
+                    $usernames[$username] = true;
+                    $tables[$table][$index]['username'] = $username;
+                }
             }
         }
 
-        return $backup['tables'];
+        return $tables;
     }
 }

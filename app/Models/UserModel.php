@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Libraries\Username;
 use CodeIgniter\Model;
 
 class UserModel extends Model
@@ -9,12 +10,19 @@ class UserModel extends Model
     public const ROLES = ['member' => 'Member', 'admin' => 'Administrator'];
 
     protected $table = 'ptms_users';
-    protected $allowedFields = ['name', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at'];
+    protected $allowedFields = ['name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at'];
     protected $useTimestamps = true;
 
     public function byEmail(string $email): ?array
     {
         return $this->where('email', $email)->first();
+    }
+
+    public function availableUsername(string $base): string
+    {
+        $users = $this->builder()->select('username')->like('username', $base, 'after')->get()->getResultArray();
+
+        return Username::available($base, array_fill_keys(array_column($users, 'username'), true));
     }
 
     public function resetAccount(string $hash): ?array
