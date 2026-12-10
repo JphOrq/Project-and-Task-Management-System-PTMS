@@ -2,14 +2,15 @@
 
 namespace App\Libraries;
 
+use CodeIgniter\Database\BaseConnection;
 use RuntimeException;
 use Throwable;
 
 class Transaction
 {
-    public static function run(callable $work): mixed
+    public static function run(callable $work, ?BaseConnection $database = null): mixed
     {
-        $database = db_connect();
+        $database ??= db_connect();
         if (!$database->transBegin()) {
             throw new RuntimeException('Unable to start database transaction.');
         }

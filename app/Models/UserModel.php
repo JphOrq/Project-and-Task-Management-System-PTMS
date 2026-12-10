@@ -4,8 +4,6 @@ namespace App\Models;
 
 use App\Libraries\Username;
 use CodeIgniter\Model;
-use DateTimeImmutable;
-use DateTimeZone;
 
 class UserModel extends Model
 {
@@ -46,7 +44,7 @@ class UserModel extends Model
     {
         return $this->where('session_version', $version)->where('2FA !=', 0)->update($id, [
             'generated_otp' => $digest,
-            'otp_expires' => gmdate('Y-m-d H:i:s', $expires),
+            'otp_expires' => date('Y-m-d H:i:s', $expires),
         ]) && $this->db->affectedRows() === 1;
     }
 
@@ -72,7 +70,7 @@ class UserModel extends Model
                 $changes['ip_address'] = $history;
             }
             if (!in_array($ip, $addresses, true)) {
-                $changes['ip_created'] = (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d H:i:s');
+                $changes['ip_created'] = date('Y-m-d H:i:s');
             }
         }
 

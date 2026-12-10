@@ -34,8 +34,8 @@ class DatabaseBackup
 
             return $tables;
         });
-        $json = json_encode(['version' => 5, 'created_at' => gmdate(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        $path = $directory . '/ptms-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
+        $json = json_encode(['version' => 6, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $path = $directory . '/ptms-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
         try {
@@ -96,7 +96,7 @@ class DatabaseBackup
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5], true) || !is_array($backup['tables'] ?? null)
+            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6], true) || !is_array($backup['tables'] ?? null)
             || array_keys($backup['tables']) !== array_keys(self::TABLES)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
@@ -105,6 +105,8 @@ class DatabaseBackup
         $version = $backup['version'];
         $tables = $backup['tables'];
         $usernames = [];
+        $utc = new DateTimeZone('UTC');
+        $applicationTimezone = new DateTimeZone(date_default_timezone_get());
         foreach (self::TABLES as $table => $fields) {
             $records = $tables[$table];
             if (!is_array($records) || !array_is_list($records)) {
@@ -119,6 +121,10 @@ class DatabaseBackup
             $legacyProject = $version < 3 && $table === 'ptms_projects';
             if ($legacyProject) {
                 $fields = array_values(array_diff($fields, ['assignee_id']));
+            }
+            $legacyTimestamps = $version < 6 ? ['created_at', 'updated_at'] : [];
+            if ($version === 4 && $table === 'ptms_users') {
+                $legacyTimestamps[] = 'ip_created';
             }
             foreach ($records as $index => $row) {
                 if (
@@ -153,13 +159,16 @@ class DatabaseBackup
                     $tables[$table][$index]['username'] = $username;
                     if ($version < 4) {
                         $tables[$table][$index] += ['2FA' => 1, 'ip_address' => null, 'ip_created' => null];
-                    } elseif ($version === 4 && $row['ip_created'] !== null) {
-                        $utc = new DateTimeImmutable($row['ip_created'], new DateTimeZone('UTC'));
-                        $tables[$table][$index]['ip_created'] = $utc->setTimezone(new DateTimeZone('Asia/Manila'))->format('Y-m-d H:i:s');
                     }
                 }
                 if ($legacyProject) {
                     $tables[$table][$index]['assignee_id'] = null;
+                }
+                foreach ($legacyTimestamps as $field) {
+                    if (isset($row[$field])) {
+                        $timestamp = new DateTimeImmutable($row[$field], $utc);
+                        $tables[$table][$index][$field] = $timestamp->setTimezone($applicationTimezone)->format('Y-m-d H:i:s');
+                    }
                 }
             }
         }

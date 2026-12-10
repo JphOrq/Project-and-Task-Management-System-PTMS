@@ -296,7 +296,7 @@ class AuthController extends BaseController
                 return null;
             }
             if ($digest !== null && ($current['otp_expires'] === null
-                || $current['otp_expires'] <= gmdate('Y-m-d H:i:s')
+                || $current['otp_expires'] <= date('Y-m-d H:i:s')
                 || !hash_equals((string) $current['generated_otp'], $digest))) {
                 return null;
             }
