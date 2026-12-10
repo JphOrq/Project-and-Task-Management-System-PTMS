@@ -7,12 +7,14 @@ use App\Models\ProjectModel;
 use App\Models\TaskModel;
 use App\Models\UserModel;
 use CodeIgniter\Database\BaseConnection;
+use DateTimeImmutable;
+use DateTimeZone;
 use RuntimeException;
 
 class DatabaseBackup
 {
     private const TABLES = [
-        'ptms_users' => ['id', 'name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at'],
+        'ptms_users' => ['id', 'name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created'],
         'ptms_projects' => ['id', 'owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
         'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
         'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
@@ -32,7 +34,7 @@ class DatabaseBackup
 
             return $tables;
         });
-        $json = json_encode(['version' => 3, 'created_at' => gmdate(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['version' => 5, 'created_at' => gmdate(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $path = $directory . '/ptms-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
@@ -94,7 +96,7 @@ class DatabaseBackup
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3], true) || !is_array($backup['tables'] ?? null)
+            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5], true) || !is_array($backup['tables'] ?? null)
             || array_keys($backup['tables']) !== array_keys(self::TABLES)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
@@ -110,6 +112,9 @@ class DatabaseBackup
             }
             if ($version === 1 && $table === 'ptms_users') {
                 $fields = array_values(array_diff($fields, ['username']));
+            }
+            if ($version < 4 && $table === 'ptms_users') {
+                $fields = array_values(array_diff($fields, ['2FA', 'ip_address', 'ip_created']));
             }
             $legacyProject = $version < 3 && $table === 'ptms_projects';
             if ($legacyProject) {
@@ -146,6 +151,12 @@ class DatabaseBackup
                     }
                     $usernames[$username] = true;
                     $tables[$table][$index]['username'] = $username;
+                    if ($version < 4) {
+                        $tables[$table][$index] += ['2FA' => 1, 'ip_address' => null, 'ip_created' => null];
+                    } elseif ($version === 4 && $row['ip_created'] !== null) {
+                        $utc = new DateTimeImmutable($row['ip_created'], new DateTimeZone('UTC'));
+                        $tables[$table][$index]['ip_created'] = $utc->setTimezone(new DateTimeZone('Asia/Manila'))->format('Y-m-d H:i:s');
+                    }
                 }
                 if ($legacyProject) {
                     $tables[$table][$index]['assignee_id'] = null;

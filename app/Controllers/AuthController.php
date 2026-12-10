@@ -16,6 +16,8 @@ use CodeIgniter\HTTP\ResponseInterface;
 class AuthController extends BaseController
 {
     private const PASSWORD_RULE = 'required|min_length[12]|max_length[128]';
+    private const OTP_SESSION_KEY = 'ptms_login_otp';
+    private const OTP_LIFETIME = 300;
 
     public function registerForm(): ResponseInterface
     {
@@ -25,6 +27,15 @@ class AuthController extends BaseController
     public function loginForm(): ResponseInterface
     {
         return $this->guestForm('login');
+    }
+
+    public function otpForm(): ResponseInterface
+    {
+        if (AccountSession::current() !== null) {
+            return redirect()->to(site_url('dashboard'))->noCache();
+        }
+
+        return $this->pendingOtp() === null ? $this->expiredOtp() : $this->otpPage();
     }
 
     public function forgotForm(): ResponseInterface
@@ -107,6 +118,10 @@ class AuthController extends BaseController
 
     public function login(): ResponseInterface
     {
+        if (AccountSession::current() !== null) {
+            return redirect()->to(site_url('dashboard'))->noCache();
+        }
+
         $email = mb_strtolower($this->input('email'));
         $password = $this->input('password', false);
         $values = ['email' => $email];
@@ -128,10 +143,33 @@ class AuthController extends BaseController
                 ->update($account['id'], ['password_hash' => password_hash($password, PASSWORD_ARGON2ID)]);
         }
 
-        (new ActivityModel())->record((int) $account['id'], 'signed_in', 'account', (int) $account['id'], 'Signed in');
-        AccountSession::start($account);
+        $this->discardPendingOtp();
 
-        return redirect()->to(site_url('dashboard'), 303)->noCache();
+        return UserModel::requiresOtp($account)
+            ? $this->sendLoginOtp($account, $values)
+            : $this->finishLogin((int) $account['id'], (int) $account['session_version']);
+    }
+
+    public function verifyOtp(): ResponseInterface
+    {
+        $pending = $this->pendingOtp();
+        if ($pending === null) {
+            return $this->expiredOtp();
+        }
+
+        $limits = new RateLimitModel();
+        if (!$limits->take('login-otp-attempt:' . $pending['digest'], 5, self::OTP_LIFETIME)) {
+            $this->discardPendingOtp();
+
+            return redirect()->to(site_url('login'), 303)->with('error', 'Too many attempts. Sign in again for a new code.');
+        }
+
+        $code = $this->input('otp');
+        if (!preg_match('/\A[0-9]{6}\z/', $code) || !hash_equals($pending['digest'], hash_hmac('sha256', $code, $pending['key']))) {
+            return $this->otpPage(['otp' => 'Enter the six-digit code from your email.'], 422);
+        }
+
+        return $this->finishLogin($pending['id'], $pending['version'], $pending['digest']);
     }
 
     public function logout(): ResponseInterface
@@ -207,12 +245,107 @@ class AuthController extends BaseController
         if (!$changed) {
             return $this->form('reset-password', [], ['token' => 'This reset code is invalid or expired.'], 422);
         }
+        $this->discardPendingOtp();
         if (AccountSession::current() !== null) {
             AccountSession::end();
             return redirect()->to(site_url('login'), 303)->deleteCookie(config('Session')->cookieName)->noCache();
         }
 
         return $this->nextPage('login', 'Password updated. Sign in with your new password.');
+    }
+
+    private function sendLoginOtp(array $account, array $values): ResponseInterface
+    {
+        $id = (int) $account['id'];
+        if (!(new RateLimitModel())->take('login-otp-email:' . $id, 5, 900)) {
+            return $this->limited('login', $values);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $key = random_bytes(32);
+        $digest = hash_hmac('sha256', $code, $key);
+        $expires = time() + self::OTP_LIFETIME;
+        $version = (int) $account['session_version'];
+        $users = new UserModel();
+        if (!$users->issueLoginOtp($id, $version, $digest, $expires)) {
+            return $this->form('login', $values, ['login' => 'Your sign-in changed. Sign in again.'], 409);
+        }
+
+        $message = "Your PTMS sign-in code is {$code}.\n\nThe code expires in five minutes.";
+        if (!(new Notifications())->send($account['email'], 'Your PTMS sign-in code', $message)) {
+            $users->discardLoginOtp($id, $digest);
+
+            return $this->form('login', $values, ['login' => 'PTMS could not send your sign-in code. Try again or contact your administrator.'], 503);
+        }
+
+        $session = session();
+        $session->regenerate(true);
+        $session->set(self::OTP_SESSION_KEY, compact('id', 'version', 'digest', 'key', 'expires'));
+
+        return redirect()->to(site_url('verify-otp'), 303)->noCache();
+    }
+
+    private function finishLogin(int $id, int $version, ?string $digest = null): ResponseInterface
+    {
+        $ip = $this->request->getIPAddress();
+        $account = Transaction::run(static function () use ($id, $version, $digest, $ip): array|false|null {
+            $users = new UserModel();
+            $current = $users->forLoginUpdate($id);
+            if ($current === null || (int) $current['session_version'] !== $version
+                || UserModel::requiresOtp($current) !== ($digest !== null)) {
+                return null;
+            }
+            if ($digest !== null && ($current['otp_expires'] === null
+                || $current['otp_expires'] <= gmdate('Y-m-d H:i:s')
+                || !hash_equals((string) $current['generated_otp'], $digest))) {
+                return null;
+            }
+            if (!$users->recordLogin($current, $ip, $digest !== null)) {
+                return false;
+            }
+            (new ActivityModel())->record($id, 'signed_in', 'account', $id, 'Signed in');
+
+            return $current;
+        });
+        if ($account === null) {
+            return $digest !== null
+                ? $this->expiredOtp()
+                : redirect()->to(site_url('login'), 303)->with('error', 'Your sign-in changed. Sign in again.');
+        }
+
+        session()->remove(self::OTP_SESSION_KEY);
+        AccountSession::start($account);
+
+        return redirect()->to(site_url('dashboard'), 303)->noCache();
+    }
+
+    private function pendingOtp(): ?array
+    {
+        $pending = session()->get(self::OTP_SESSION_KEY);
+
+        return is_array($pending) && $pending['expires'] > time() ? $pending : null;
+    }
+
+    private function discardPendingOtp(): void
+    {
+        $session = session();
+        $pending = $session->get(self::OTP_SESSION_KEY);
+        $session->remove(self::OTP_SESSION_KEY);
+        if (is_array($pending)) {
+            (new UserModel())->discardLoginOtp($pending['id'], $pending['digest']);
+        }
+    }
+
+    private function expiredOtp(): ResponseInterface
+    {
+        $this->discardPendingOtp();
+
+        return redirect()->to(site_url('login'), 303)->with('error', 'This code is no longer active. Sign in again for a new code.');
+    }
+
+    private function otpPage(array $errors = [], int $status = 200): ResponseInterface
+    {
+        return $this->page('auth/otp', ['title' => 'Verify your sign-in', 'errors' => $errors], $status);
     }
 
     private function allowed(string $action, int $perIp, string $email = '', int $perEmail = 0): bool

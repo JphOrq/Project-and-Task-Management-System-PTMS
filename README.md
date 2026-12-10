@@ -22,7 +22,7 @@ php spark ptms:admin your-email@example.com
 
 ## Email
 
-Set the SMTP values in .env to enable password resets and task assignment and completion notifications. Use the sender address permitted by your mail provider.
+Set the SMTP values in .env to send sign-in verification codes, password reset codes, and task notifications. Use the sender address permitted by your mail provider.
 
 ~~~ini
 email.protocol = smtp
@@ -34,6 +34,8 @@ email.SMTPCrypto = tls
 email.SMTPUser = ''
 email.SMTPPass = ''
 ~~~
+
+New and existing accounts use email verification by default. After accepting the password, PTMS emails a six-digit code that expires in five minutes. Sign-in completes after successful verification. Test SMTP delivery before requiring email verification on a live server.
 
 For an HTTPS deployment, set app.baseURL to the HTTPS URL and enable app.forceGlobalSecureRequests and cookie.secure in .env. Use the public directory as the web document root on that deployment.
 
