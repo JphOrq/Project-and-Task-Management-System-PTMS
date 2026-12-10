@@ -35,7 +35,7 @@ email.SMTPUser = ''
 email.SMTPPass = ''
 ~~~
 
-New and existing accounts use email verification by default. After accepting the password, PTMS emails a six-digit code that expires in five minutes. Sign-in completes after successful verification. Test SMTP delivery before requiring email verification on a live server.
+New and existing accounts use email verification by default. PTMS compares the current IP with the most recent entry in the account’s IP history and checks the last verified sign-in date. Repeat sign-ins from that IP use the password on the same Philippine calendar day. A different IP or a new day requires a six-digit email code that expires in five minutes. Test SMTP delivery before requiring email verification on a live server.
 
 For an HTTPS deployment, set app.baseURL to the HTTPS URL and enable app.forceGlobalSecureRequests and cookie.secure in .env. Use the public directory as the web document root on that deployment.
 

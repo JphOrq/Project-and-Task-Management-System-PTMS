@@ -145,9 +145,7 @@ class AuthController extends BaseController
 
         $this->discardPendingOtp();
 
-        return UserModel::requiresOtp($account)
-            ? $this->sendLoginOtp($account, $values)
-            : $this->finishLogin((int) $account['id'], (int) $account['session_version']);
+        return $this->finishLogin((int) $account['id'], (int) $account['session_version']);
     }
 
     public function verifyOtp(): ResponseInterface
@@ -238,7 +236,7 @@ class AuthController extends BaseController
             if (!$users->consumeReset($id, $hash, password_hash($password, PASSWORD_ARGON2ID))) {
                 return null;
             }
-            (new ActivityModel())->record($id, 'password_reset', 'account', $id, 'Reset the account password');
+            (new ActivityModel())->record($id, ActivityModel::PASSWORD_RESET, 'account', $id, 'Reset the account password');
 
             return true;
         });
@@ -287,30 +285,46 @@ class AuthController extends BaseController
 
     private function finishLogin(int $id, int $version, ?string $digest = null): ResponseInterface
     {
-        $ip = $this->request->getIPAddress();
-        $account = Transaction::run(static function () use ($id, $version, $digest, $ip): array|false|null {
+        $ip = UserModel::normalizeIp($this->request->getIPAddress());
+        $login = Transaction::run(static function () use ($id, $version, $digest, $ip): array|false|null {
             $users = new UserModel();
             $current = $users->forLoginUpdate($id);
-            if ($current === null || (int) $current['session_version'] !== $version
-                || UserModel::requiresOtp($current) !== ($digest !== null)) {
+            $now = time();
+            $day = date('Y-m-d', $now);
+            if ($current === null || (int) $current['session_version'] !== $version) {
                 return null;
             }
+            $activity = new ActivityModel();
+            $otpEnabled = (string) ($current['2FA'] ?? '') !== '0';
+            if ($digest === null && $otpEnabled) {
+                $last = $ip !== null && $ip === UserModel::latestLoginIp($current) ? $activity->latestLoginEvent($id) : null;
+                if (($last['action'] ?? null) !== ActivityModel::VERIFIED_SIGN_IN
+                    || substr($last['created_at'], 0, 10) !== $day) {
+                    return ['account' => $current, 'needsOtp' => true];
+                }
+            }
             if ($digest !== null && ($current['otp_expires'] === null
-                || $current['otp_expires'] <= date('Y-m-d H:i:s')
+                || $current['otp_expires'] <= date('Y-m-d H:i:s', $now)
                 || !hash_equals((string) $current['generated_otp'], $digest))) {
                 return null;
             }
             if (!$users->recordLogin($current, $ip, $digest !== null)) {
                 return false;
             }
-            (new ActivityModel())->record($id, 'signed_in', 'account', $id, 'Signed in');
+            $action = $otpEnabled && $ip !== null ? ActivityModel::VERIFIED_SIGN_IN : ActivityModel::SIGNED_IN;
+            $activity->record($id, $action, 'account', $id, 'Signed in', $now);
 
-            return $current;
+            return ['account' => $current, 'needsOtp' => false];
         });
-        if ($account === null) {
+        if ($login === null) {
             return $digest !== null
                 ? $this->expiredOtp()
                 : redirect()->to(site_url('login'), 303)->with('error', 'Your sign-in changed. Sign in again.');
+        }
+
+        $account = $login['account'];
+        if ($login['needsOtp']) {
+            return $this->sendLoginOtp($account, ['email' => $account['email']]);
         }
 
         session()->remove(self::OTP_SESSION_KEY);

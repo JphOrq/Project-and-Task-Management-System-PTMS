@@ -35,9 +35,11 @@ class UserModel extends Model
         return $this->db->query("SELECT * FROM {$table} WHERE id = ? FOR UPDATE", [$id])->getRowArray();
     }
 
-    public static function requiresOtp(array $account): bool
+    public static function latestLoginIp(array $account): ?string
     {
-        return (string) ($account['2FA'] ?? '') !== '0';
+        $addresses = self::ipHistory($account);
+
+        return $addresses[array_key_last($addresses)] ?? null;
     }
 
     public function issueLoginOtp(int $id, int $version, string $digest, int $expires): bool
@@ -56,17 +58,16 @@ class UserModel extends Model
         ]);
     }
 
-    public function recordLogin(array $account, string $ipAddress, bool $verifiedOtp): bool
+    public function recordLogin(array $account, ?string $ip, bool $verifiedOtp): bool
     {
         $changes = $verifiedOtp ? ['generated_otp' => null, 'otp_expires' => null] : [];
-        if (filter_var($ipAddress, FILTER_VALIDATE_IP) !== false) {
-            $ip = inet_ntop(inet_pton($ipAddress));
-            $stored = (string) $account['ip_address'];
-            $addresses = $stored === '' ? [] : explode(',', $stored);
+
+        if ($ip !== null) {
+            $addresses = self::ipHistory($account);
             $recent = array_filter($addresses, static fn (string $address): bool => $address !== $ip);
             $recent[] = $ip;
             $history = implode(',', array_slice($recent, -5));
-            if ($stored !== $history) {
+            if ($account['ip_address'] !== $history) {
                 $changes['ip_address'] = $history;
             }
             if (!in_array($ip, $addresses, true)) {
@@ -75,6 +76,25 @@ class UserModel extends Model
         }
 
         return $changes === [] || $this->update((int) $account['id'], $changes);
+    }
+
+    public static function normalizeIp(string $ipAddress): ?string
+    {
+        $packed = filter_var($ipAddress, FILTER_VALIDATE_IP) === false ? false : inet_pton($ipAddress);
+        if ($packed === false) {
+            return null;
+        }
+
+        $ip = inet_ntop($packed);
+
+        return $ip === '0.0.0.0' || $ip === '::' || $ip === false ? null : $ip;
+    }
+
+    private static function ipHistory(array $account): array
+    {
+        $history = (string) ($account['ip_address'] ?? '');
+
+        return $history === '' ? [] : explode(',', $history);
     }
 
     public function resetAccount(string $hash): ?array
