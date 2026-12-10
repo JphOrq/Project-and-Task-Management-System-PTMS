@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Project and Task Management System (PTMS)
 
 PTMS is a CodeIgniter 4 workspace for managing projects, assigning tasks, and monitoring progress. Open [PTMS on XAMPP](http://localhost/PTMS/) after starting Apache and MariaDB or MySQL.
@@ -111,3 +112,6 @@ Additionally, make sure that the following extensions are enabled in your PHP:
 - json (enabled by default - don't turn it off)
 - [mysqlnd](http://php.net/manual/en/mysqlnd.install.php) if you plan to use MySQL
 - [libcurl](http://php.net/manual/en/curl.requirements.php) if you plan to use the HTTP\CURLRequest library
+=======
+A web-based project and task management system that allows users to organize projects, assign tasks, set deadlines, and monitor progress. It features a clean, responsive, and user-friendly interface designed to improve productivity, collaboration, and workflow management.
+>>>>>>> 69cb77394b6673c8313911e17f6e33f0e252607a
