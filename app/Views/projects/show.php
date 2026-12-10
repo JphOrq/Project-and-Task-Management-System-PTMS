@@ -1,11 +1,12 @@
 <a class="back-link" href="<?= esc(site_url('projects')) ?>">← Projects</a>
 <header class="page-heading">
     <h1><?= esc($project['title']) ?></h1>
-    <div class="actions">
-        <a class="button" href="<?= esc(site_url('projects/' . $project['id'] . '/edit')) ?>">Edit project</a>
-        <a class="button button-primary" href="<?= esc(site_url('projects/' . $project['id'] . '/tasks/new')) ?>">New
-            task</a>
-    </div>
+    <?php if ($canManage): ?>
+        <div class="actions">
+            <a class="button" href="<?= esc(site_url('projects/' . $project['id'] . '/edit')) ?>">Edit project</a>
+            <a class="button button-primary" href="<?= esc(site_url('projects/' . $project['id'] . '/tasks/new')) ?>">New task</a>
+        </div>
+    <?php endif ?>
 </header>
 <section class="panel detail-panel">
     <dl class="details">
@@ -18,6 +19,10 @@
         <div>
             <dt>Due date</dt>
             <dd><?= esc($project['due_date'] ?? 'No due date') ?></dd>
+        </div>
+        <div>
+            <dt>Assignee</dt>
+            <dd><?= esc($project['assignee_name'] ?? 'Unassigned') ?></dd>
         </div>
     </dl>
     <?php if ($project['description'] !== ''): ?>
@@ -37,8 +42,10 @@
     <?= view('components/tasks', ['tasks' => $tasks]) ?>
     <?= $pager->links() ?>
 </section>
-<form method="post" action="<?= esc(site_url('projects/' . $project['id'] . '/delete')) ?>"
-    data-confirm="Delete this project and all its tasks?">
-    <?= csrf_field() ?>
-    <button type="submit" class="button button-danger">Delete project</button>
-</form>
+<?php if ($canManage): ?>
+    <form method="post" action="<?= esc(site_url('projects/' . $project['id'] . '/delete')) ?>"
+        data-confirm="Delete this project and all its tasks?">
+        <?= csrf_field() ?>
+        <button type="submit" class="button button-danger">Delete project</button>
+    </form>
+<?php endif ?>

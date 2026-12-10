@@ -18,6 +18,7 @@
                     <tr>
                         <th scope="col">Project</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Assignee</th>
                         <th scope="col">Due date</th>
                         <th scope="col">Updated</th>
                     </tr>
@@ -31,6 +32,7 @@
                             <td><span
                                     class="badge status-<?= esc($project['status']) ?>"><?= esc(\App\Models\ProjectModel::STATUSES[$project['status']]) ?></span>
                             </td>
+                            <td><?= esc($project['assignee_name'] ?? 'Unassigned') ?></td>
                             <td><?= esc($project['due_date'] ?? '—') ?></td>
                             <td><?= esc(substr($project['updated_at'], 0, 10)) ?></td>
                         </tr>

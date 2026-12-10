@@ -25,6 +25,16 @@
             </label>
             <label>Due date<input name="due_date" type="date" value="<?= esc($project['due_date'] ?? '') ?>"></label>
         </div>
+        <label>Assignee
+            <select name="assignee_id">
+                <option value="">Unassigned</option>
+                <?php foreach ($assignees as $assignee): ?>
+                    <option value="<?= esc($assignee['id']) ?>"<?= (int) $assignee['id'] === (int) ($project['assignee_id'] ?? 0) ? ' selected' : '' ?>>
+                        <?= esc($assignee['name']) ?>
+                    </option>
+                <?php endforeach ?>
+            </select>
+        </label>
         <div class="actions">
             <button class="button button-primary"
                 type="submit"><?= $editing ? 'Save changes' : 'Create project' ?></button>

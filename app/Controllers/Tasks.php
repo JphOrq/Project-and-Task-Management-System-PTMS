@@ -208,15 +208,17 @@ class Tasks extends BaseController
 
     private function canEdit(array $task): bool
     {
-        $account = $this->account();
-
-        return $account['role'] === 'admin' || (int) $account['id'] === (int) $task['owner_id'];
+        return ProjectModel::canManage($task, $this->account());
     }
 
     private function findProject(int $id): array
     {
-        return (new ProjectModel())->visibleTo($this->account())->find($id)
-            ?? throw PageNotFoundException::forPageNotFound();
+        $project = (new ProjectModel())->find($id);
+        if ($project === null || !ProjectModel::canManage($project, $this->account())) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        return $project;
     }
 
     private function form(array $project, array $task, array $errors = [], int $status = 200): ResponseInterface

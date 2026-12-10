@@ -9,21 +9,40 @@ class ProjectModel extends Model
     public const STATUSES = ['planned' => 'Planned', 'active' => 'In progress', 'completed' => 'Completed', 'archived' => 'Archived'];
 
     protected $table = 'ptms_projects';
-    protected $allowedFields = ['owner_id', 'title', 'description', 'status', 'due_date'];
+    protected $allowedFields = ['owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date'];
     protected $useTimestamps = true;
 
     public function visibleTo(array $account): self
     {
-        return $account['role'] === 'admin' ? $this : $this->where('owner_id', (int) $account['id']);
+        if ($account['role'] !== 'admin') {
+            $accountId = (int) $account['id'];
+            $this->groupStart()
+                ->where('ptms_projects.owner_id', $accountId)
+                ->orWhere('ptms_projects.assignee_id', $accountId)
+                ->groupEnd();
+        }
+
+        return $this;
+    }
+
+    public function withAssignee(): self
+    {
+        return $this->select('ptms_projects.*, ptms_users.name AS assignee_name')
+            ->join('ptms_users', 'ptms_users.id = ptms_projects.assignee_id', 'left');
+    }
+
+    public static function canManage(array $project, array $account): bool
+    {
+        return $account['role'] === 'admin' || (int) $project['owner_id'] === (int) $account['id'];
     }
 
     public function filtered(string $query, string $status): self
     {
         if ($query !== '') {
-            $this->groupStart()->like('title', $query)->orLike('description', $query)->groupEnd();
+            $this->groupStart()->like('ptms_projects.title', $query)->orLike('ptms_projects.description', $query)->groupEnd();
         }
         if (isset(self::STATUSES[$status])) {
-            $this->where('status', $status);
+            $this->where('ptms_projects.status', $status);
         }
 
         return $this;
