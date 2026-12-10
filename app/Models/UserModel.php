@@ -44,15 +44,16 @@ class UserModel extends Model
 
     public function issueLoginOtp(int $id, int $version, string $digest, int $expires): bool
     {
-        return $this->where('session_version', $version)->where('2FA !=', 0)->update($id, [
+        return $this->builder()->where('id', $id)->where('session_version', $version)->where('2FA !=', 0)->update([
             'generated_otp' => $digest,
             'otp_expires' => date('Y-m-d H:i:s', $expires),
+            'ip_created' => date('Y-m-d H:i:s'),
         ]) && $this->db->affectedRows() === 1;
     }
 
     public function discardLoginOtp(int $id, string $digest): void
     {
-        $this->where('generated_otp', $digest)->update($id, [
+        $this->builder()->where('id', $id)->where('generated_otp', $digest)->update([
             'generated_otp' => null,
             'otp_expires' => null,
         ]);
@@ -70,12 +71,12 @@ class UserModel extends Model
             if ($account['ip_address'] !== $history) {
                 $changes['ip_address'] = $history;
             }
-            if (!in_array($ip, $addresses, true)) {
+            if (!$verifiedOtp && !in_array($ip, $addresses, true)) {
                 $changes['ip_created'] = date('Y-m-d H:i:s');
             }
         }
 
-        return $changes === [] || $this->update((int) $account['id'], $changes);
+        return $changes === [] || $this->builder()->where('id', (int) $account['id'])->update($changes);
     }
 
     public static function normalizeIp(string $ipAddress): ?string

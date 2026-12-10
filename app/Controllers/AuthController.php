@@ -139,8 +139,8 @@ class AuthController extends BaseController
         }
 
         if (password_needs_rehash($account['password_hash'], PASSWORD_ARGON2ID)) {
-            $users->where('password_hash', $account['password_hash'])
-                ->update($account['id'], ['password_hash' => password_hash($password, PASSWORD_ARGON2ID)]);
+            $users->builder()->where('id', $account['id'])->where('password_hash', $account['password_hash'])
+                ->update(['password_hash' => password_hash($password, PASSWORD_ARGON2ID)]);
         }
 
         $this->discardPendingOtp();
