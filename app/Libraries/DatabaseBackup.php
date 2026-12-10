@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Libraries;
+
+use App\Models\ActivityModel;
+use App\Models\ProjectModel;
+use App\Models\TaskModel;
+use App\Models\UserModel;
+use CodeIgniter\Database\BaseConnection;
+use RuntimeException;
+
+class DatabaseBackup
+{
+    private const TABLES = [
+        'ptms_users' => ['id', 'name', 'email', 'password_hash', 'role', 'created_at', 'updated_at'],
+        'ptms_projects' => ['id', 'owner_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
+        'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
+        'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
+    ];
+
+    public function create(): string
+    {
+        $directory = WRITEPATH . 'backups';
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new RuntimeException('Unable to create the PTMS backup directory.');
+        }
+        $tables = Transaction::run(static function (BaseConnection $database): array {
+            $tables = [];
+            foreach (self::TABLES as $table => $fields) {
+                $tables[$table] = $database->table($table)->select($fields)->orderBy('id')->get()->getResultArray();
+            }
+
+            return $tables;
+        });
+        $json = json_encode(['version' => 1, 'created_at' => gmdate(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $path = $directory . '/ptms-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
+        $temporary = $path . '.tmp';
+
+        try {
+            if (file_put_contents($temporary, $json, LOCK_EX) !== strlen($json) || !rename($temporary, $path)) {
+                throw new RuntimeException('Unable to write the PTMS backup.');
+            }
+        } finally {
+            if (is_file($temporary)) {
+                unlink($temporary);
+            }
+        }
+
+        return $path;
+    }
+
+    public function restore(string $filename): void
+    {
+        if (!preg_match('/\Aptms-\d{8}-\d{6}-[a-f0-9]{12}\.json\z/', $filename)) {
+            throw new RuntimeException('Supply the backup filename from writable/backups.');
+        }
+        $path = WRITEPATH . 'backups/' . $filename;
+        if (!is_file($path) || !is_readable($path) || is_link($path)) {
+            throw new RuntimeException('Backup file is unavailable.');
+        }
+        $contents = file_get_contents($path);
+        if ($contents === false) {
+            throw new RuntimeException('Unable to read the PTMS backup.');
+        }
+        $backup = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+        $tables = $this->validate($backup);
+
+        Transaction::run(static function (BaseConnection $database) use ($tables): void {
+            foreach (array_reverse(array_keys(self::TABLES)) as $table) {
+                if (!$database->table($table)->emptyTable()) {
+                    throw new RuntimeException('Unable to clear a PTMS table during restoration.');
+                }
+            }
+            if (!$database->table('ptms_rate_limits')->emptyTable()) {
+                throw new RuntimeException('Unable to clear expired authentication state.');
+            }
+            foreach ($tables as $table => $rows) {
+                if ($table === 'ptms_users') {
+                    foreach ($rows as &$row) {
+                        $row['session_version'] = random_int(1, 2147483647);
+                    }
+                    unset($row);
+                }
+                foreach (array_chunk($rows, 100) as $batch) {
+                    if ($database->table($table)->insertBatch($batch) === false) {
+                        throw new RuntimeException('Unable to restore a PTMS table.');
+                    }
+                }
+            }
+            (new ActivityModel())->record(null, 'backup_restored', 'system', null, 'Restored the PTMS database');
+        });
+    }
+
+    private function validate(mixed $backup): array
+    {
+        if (
+            !is_array($backup) || ($backup['version'] ?? null) !== 1 || !is_array($backup['tables'] ?? null)
+            || array_keys($backup['tables']) !== array_keys(self::TABLES)
+        ) {
+            throw new RuntimeException('Unsupported PTMS backup format.');
+        }
+
+        foreach (self::TABLES as $table => $fields) {
+            $records = $backup['tables'][$table];
+            if (!is_array($records) || !array_is_list($records)) {
+                throw new RuntimeException('Invalid PTMS backup table.');
+            }
+            foreach ($records as $row) {
+                if (
+                    !is_array($row) || array_keys($row) !== $fields
+                    || (!is_int($row['id']) && !is_string($row['id'])) || !ctype_digit((string) $row['id'])
+                ) {
+                    throw new RuntimeException('Invalid PTMS backup record.');
+                }
+                foreach ($row as $value) {
+                    if ($value !== null && !is_int($value) && !is_string($value)) {
+                        throw new RuntimeException('Invalid PTMS backup value.');
+                    }
+                }
+                $valid = match ($table) {
+                    'ptms_users' => isset(UserModel::ROLES[$row['role']]) && is_string($row['password_hash'])
+                        && password_get_info($row['password_hash'])['algo'] !== null
+                        && filter_var($row['email'], FILTER_VALIDATE_EMAIL) !== false,
+                    'ptms_projects' => isset(ProjectModel::STATUSES[$row['status']]),
+                    'ptms_tasks' => isset(TaskModel::STATUSES[$row['status']], TaskModel::PRIORITIES[$row['priority']]),
+                    default => true,
+                };
+                if (!$valid) {
+                    throw new RuntimeException('Invalid PTMS backup record.');
+                }
+            }
+        }
+
+        return $backup['tables'];
+    }
+}

@@ -1,0 +1,43 @@
+<?php $editing = isset($task['id']); ?>
+<a class="back-link" href="<?= esc(site_url($editing ? 'tasks/' . $task['id'] : 'projects/' . $project['id'])) ?>">←
+    <?= esc($editing ? 'Task' : $project['title']) ?></a>
+<header class="page-heading">
+    <h1><?= esc($title) ?></h1>
+</header>
+<section class="panel form-panel">
+    <?= view('components/errors', ['errors' => $errors]) ?>
+    <form class="form-stack" method="post"
+        action="<?= esc(site_url($editing ? 'tasks/' . $task['id'] . '/update' : 'projects/' . $project['id'] . '/tasks')) ?>">
+        <?= csrf_field() ?>
+        <label>Task name<input name="title" maxlength="150" value="<?= esc($task['title'] ?? '') ?>" required></label>
+        <label>Description<textarea name="description" maxlength="4000"
+                rows="5"><?= esc($task['description'] ?? '') ?></textarea></label>
+        <div class="form-grid">
+            <?php foreach (['status' => ['Status', \App\Models\TaskModel::STATUSES], 'priority' => ['Priority', \App\Models\TaskModel::PRIORITIES]] as $name => [$label, $options]): ?>
+                <label><?= esc($label) ?>
+                    <select name="<?= esc($name) ?>" required>
+                        <?php foreach ($options as $value => $text): ?>
+                            <option value="<?= esc($value) ?>" <?= $value === $task[$name] ? ' selected' : '' ?>><?= esc($text) ?>
+                            </option>
+                        <?php endforeach ?>
+                    </select>
+                </label>
+            <?php endforeach ?>
+            <label>Assignee
+                <select name="assignee_id">
+                    <option value="">Unassigned</option>
+                    <?php foreach ($assignees as $assignee): ?>
+                        <option value="<?= esc($assignee['id']) ?>" <?= (int) $assignee['id'] === (int) ($task['assignee_id'] ?? 0) ? ' selected' : '' ?>><?= esc($assignee['name']) ?></option>
+                    <?php endforeach ?>
+                </select>
+            </label>
+            <label>Due date<input name="due_date" type="date" value="<?= esc($task['due_date'] ?? '') ?>"></label>
+        </div>
+        <div class="actions">
+            <button class="button button-primary"
+                type="submit"><?= $editing ? 'Save changes' : 'Create task' ?></button>
+            <a class="button button-quiet"
+                href="<?= esc(site_url($editing ? 'tasks/' . $task['id'] : 'projects/' . $project['id'])) ?>">Cancel</a>
+        </div>
+    </form>
+</section>

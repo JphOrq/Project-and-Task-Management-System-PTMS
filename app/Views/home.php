@@ -1,14 +1,8 @@
-<!doctype html>
-<html lang="en">
-
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PTMS</title>
-</head>
-
-<body>
-    <h1>Project and Task Management System</h1>
-</body>
-
-</html>
+<section class="welcome">
+    <h1>Project and Task<br class="desktop-break"> Management System</h1>
+    <p>Organize projects, assign tasks, and track your team’s progress in one place.</p>
+    <div class="actions">
+        <a class="button button-primary" href="<?= esc(site_url('login')) ?>">Sign in</a>
+        <a class="button" href="<?= esc(site_url('register')) ?>">Create account</a>
+    </div>
+</section>

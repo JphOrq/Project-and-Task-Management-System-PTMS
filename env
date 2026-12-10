@@ -67,3 +67,16 @@
 #--------------------------------------------------------------------
 
 # logger.threshold = 4
+
+#--------------------------------------------------------------------
+# EMAIL
+#--------------------------------------------------------------------
+
+# email.protocol = smtp
+# email.fromEmail = ''
+# email.fromName = PTMS
+# email.SMTPHost = ''
+# email.SMTPPort = 587
+# email.SMTPCrypto = tls
+# email.SMTPUser = ''
+# email.SMTPPass = ''

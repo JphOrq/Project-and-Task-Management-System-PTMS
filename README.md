@@ -1,4 +1,54 @@
-# CodeIgniter 4 Framework
+# Project and Task Management System (PTMS)
+
+PTMS is a CodeIgniter 4 workspace for managing projects, assigning tasks, and monitoring progress. Open [PTMS on XAMPP](http://localhost/PTMS/) after starting Apache and MariaDB or MySQL.
+
+## Local setup
+
+1. Create a MariaDB or MySQL database for PTMS. Use a database account with access to that database.
+2. Copy the bundled env template to .env and configure the database connection and app.baseURL. Keep the actual values in .env, which is ignored by Git.
+3. Apply the migrations from the project root.
+
+~~~powershell
+php spark migrate
+~~~
+
+Use the PHP executable from your XAMPP installation if your shell points to a different PHP version. PTMS uses PHP 8.2 or newer with MySQLi, Intl, Mbstring, Argon2id password hashing, Phar, XMLWriter, and Iconv.
+
+The project and task pages show records the signed-in user can access. Members manage their own projects and can update the status of tasks assigned to them. Administrators can manage all projects and tasks, change other users’ roles, and view the audit trail. Grant the first administrator role from the project root after registering that account.
+
+~~~powershell
+php spark ptms:admin your-email@example.com
+~~~
+
+## Email
+
+Set the SMTP values in .env to enable password resets and task assignment and completion notifications. Use the sender address permitted by your mail provider.
+
+~~~ini
+email.protocol = smtp
+email.fromEmail = your-sender@example.com
+email.fromName = PTMS
+email.SMTPHost = smtp.example.com
+email.SMTPPort = 587
+email.SMTPCrypto = tls
+email.SMTPUser = ''
+email.SMTPPass = ''
+~~~
+
+For an HTTPS deployment, set app.baseURL to the HTTPS URL and enable app.forceGlobalSecureRequests and cookie.secure in .env. Use the public directory as the web document root on that deployment.
+
+## Reports and recovery
+
+The Tasks page exports records matching the current search and filters to PDF or Excel. The filesystem and database commands below are intended for server operators.
+
+~~~powershell
+php spark ptms:backup
+php spark ptms:restore ptms-YYYYMMDD-HHMMSS-xxxxxxxxxxxx.json --confirm
+~~~
+
+Backups are stored in writable/backups and contain user data and password hashes. Store a protected copy outside the server for recovery. Restore replaces the PTMS data in the configured database and expires existing sessions and reset codes. Stop web requests during recovery, migrate the target database, and back up its current data before replacing it.
+
+## CodeIgniter 4 Framework
 
 ## What is CodeIgniter?
 

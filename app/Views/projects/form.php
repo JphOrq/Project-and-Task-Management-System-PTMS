@@ -1,0 +1,35 @@
+<?php $editing = isset($project['id']); ?>
+<a class="back-link" href="<?= esc(site_url($editing ? 'projects/' . $project['id'] : 'projects')) ?>">←
+    <?= $editing ? 'Project' : 'Projects' ?></a>
+<header class="page-heading">
+    <h1><?= esc($title) ?></h1>
+</header>
+<section class="panel form-panel">
+    <?= view('components/errors', ['errors' => $errors]) ?>
+    <form class="form-stack" method="post"
+        action="<?= esc(site_url($editing ? 'projects/' . $project['id'] . '/update' : 'projects')) ?>">
+        <?= csrf_field() ?>
+        <label>Project name<input name="title" maxlength="150" value="<?= esc($project['title'] ?? '') ?>"
+                required></label>
+        <label>Description<textarea name="description" maxlength="4000"
+                rows="5"><?= esc($project['description'] ?? '') ?></textarea></label>
+        <div class="form-grid">
+            <label>Status
+                <select name="status" required>
+                    <?php foreach (\App\Models\ProjectModel::STATUSES as $value => $label): ?>
+                        <option value="<?= esc($value) ?>" <?= $value === $project['status'] ? ' selected' : '' ?>>
+                            <?= esc($label) ?>
+                        </option>
+                    <?php endforeach ?>
+                </select>
+            </label>
+            <label>Due date<input name="due_date" type="date" value="<?= esc($project['due_date'] ?? '') ?>"></label>
+        </div>
+        <div class="actions">
+            <button class="button button-primary"
+                type="submit"><?= $editing ? 'Save changes' : 'Create project' ?></button>
+            <a class="button button-quiet"
+                href="<?= esc(site_url($editing ? 'projects/' . $project['id'] : 'projects')) ?>">Cancel</a>
+        </div>
+    </form>
+</section>

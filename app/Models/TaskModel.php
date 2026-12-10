@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Models;
+
+use CodeIgniter\Model;
+
+class TaskModel extends Model
+{
+    public const STATUSES = ['todo' => 'To do', 'in_progress' => 'In progress', 'done' => 'Done'];
+    public const PRIORITIES = ['low' => 'Low', 'normal' => 'Normal', 'high' => 'High'];
+
+    protected $table = 'ptms_tasks';
+    protected $allowedFields = ['project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date'];
+    protected $useTimestamps = true;
+
+    public function withContext(): self
+    {
+        return $this->select('ptms_tasks.*, ptms_projects.title AS project_title, ptms_projects.owner_id, ptms_users.name AS assignee_name')
+            ->join('ptms_projects', 'ptms_projects.id = ptms_tasks.project_id')
+            ->join('ptms_users', 'ptms_users.id = ptms_tasks.assignee_id', 'left');
+    }
+
+    public function visibleTo(array $account): self
+    {
+        if ($account['role'] !== 'admin') {
+            $this->groupStart()
+                ->where('ptms_projects.owner_id', (int) $account['id'])
+                ->orWhere('ptms_tasks.assignee_id', (int) $account['id'])
+                ->groupEnd();
+        }
+
+        return $this;
+    }
+
+    public function filtered(string $query, string $status, string $priority): self
+    {
+        if ($query !== '') {
+            $this->groupStart()->like('ptms_tasks.title', $query)->orLike('ptms_projects.title', $query)->groupEnd();
+        }
+        if (isset(self::STATUSES[$status])) {
+            $this->where('ptms_tasks.status', $status);
+        }
+        if (isset(self::PRIORITIES[$priority])) {
+            $this->where('ptms_tasks.priority', $priority);
+        }
+
+        return $this;
+    }
+}
