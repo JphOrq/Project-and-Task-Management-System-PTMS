@@ -22,7 +22,7 @@
                                 <?php if ((int) $user['id'] === (int) $account['id']): ?>
                                     <?= esc(\App\Models\UserModel::ROLES[$user['role']]) ?>
                                 <?php else: ?>
-                                    <form class="inline-form" method="post"
+                                    <form class="inline-form role-form" method="post"
                                         action="<?= esc(site_url('admin/users/' . $user['id'] . '/role')) ?>">
                                         <?= csrf_field() ?>
                                         <label><span class="sr-only">Role for <?= esc($user['name']) ?></span>

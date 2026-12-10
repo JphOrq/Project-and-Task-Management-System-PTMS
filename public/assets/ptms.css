@@ -455,6 +455,11 @@ progress {
     flex-wrap: wrap;
 }
 
+.role-form {
+    align-items: stretch;
+    flex-wrap: nowrap;
+}
+
 .form-panel {
     width: min(100%, 46rem);
 }
