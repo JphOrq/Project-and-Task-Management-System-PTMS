@@ -49,12 +49,19 @@ class Tasks extends BaseController
 
     public function new(int $projectId): ResponseInterface
     {
-        return $this->form($this->findProject($projectId), ['status' => 'todo', 'priority' => 'normal']);
+        $project = $this->findProject($projectId);
+        if ($project['status'] === ProjectModel::COMPLETED) {
+            return $this->completedProject($projectId);
+        }
+
+        return $this->form($project, ['status' => 'todo', 'priority' => 'normal']);
     }
 
     public function create(int $projectId): ResponseInterface
     {
-        return $this->save($this->findProject($projectId));
+        $project = $this->findProject($projectId);
+
+        return $project['status'] === ProjectModel::COMPLETED ? $this->completedProject($projectId) : $this->save($project);
     }
 
     public function edit(int $id): ResponseInterface
@@ -140,10 +147,15 @@ class Tasks extends BaseController
         $values['due_date'] = $values['due_date'] === '' ? null : $values['due_date'];
         $values['assignee_id'] = $assignee === null ? null : (int) $assignee['id'];
         $actor = (int) $this->account()['id'];
-        $id = Transaction::run(static function () use ($project, $values, $existing, $actor): int|false {
+        $id = Transaction::run(static function () use ($project, $values, $existing, $actor): int|false|null {
             $model = new TaskModel();
             if ($existing === null) {
-                $id = $model->insert($values + ['project_id' => (int) $project['id']]);
+                $projectId = (int) $project['id'];
+                $status = (new ProjectModel())->statusForUpdate($projectId) ?? throw PageNotFoundException::forPageNotFound();
+                if ($status === ProjectModel::COMPLETED) {
+                    return null;
+                }
+                $id = $model->insert($values + ['project_id' => $projectId]);
                 $action = 'task_created';
                 $description = 'Created task ';
             } else {
@@ -161,6 +173,10 @@ class Tasks extends BaseController
 
             return (int) $id;
         });
+
+        if ($id === null) {
+            return $this->completedProject((int) $project['id']);
+        }
 
         $notice = $existing === null ? 'Task created.' : 'Task updated.';
         if (

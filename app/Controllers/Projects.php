@@ -60,7 +60,9 @@ class Projects extends BaseController
 
     public function edit(int $id): ResponseInterface
     {
-        return $this->form($this->findManageableProject($id));
+        $project = $this->findManageableProject($id);
+
+        return $project['status'] === ProjectModel::COMPLETED ? $this->completedProject($id) : $this->form($project);
     }
 
     public function create(): ResponseInterface
@@ -70,7 +72,9 @@ class Projects extends BaseController
 
     public function update(int $id): ResponseInterface
     {
-        return $this->save($this->findManageableProject($id));
+        $project = $this->findManageableProject($id);
+
+        return $project['status'] === ProjectModel::COMPLETED ? $this->completedProject($id) : $this->save($project);
     }
 
     public function delete(int $id): ResponseInterface
@@ -107,7 +111,7 @@ class Projects extends BaseController
         $values['due_date'] = $values['due_date'] === '' ? null : $values['due_date'];
         $values['assignee_id'] = $values['assignee_id'] === '' ? null : (int) $values['assignee_id'];
         $actor = (int) $this->account()['id'];
-        $id = Transaction::run(static function () use ($values, $existing, $actor): int|false {
+        $id = Transaction::run(static function () use ($values, $existing, $actor): int|false|null {
             $model = new ProjectModel();
             if ($existing === null) {
                 $id = $model->insert($values + ['owner_id' => $actor]);
@@ -115,6 +119,10 @@ class Projects extends BaseController
                 $description = 'Created project ';
             } else {
                 $id = (int) $existing['id'];
+                $status = $model->statusForUpdate($id) ?? throw PageNotFoundException::forPageNotFound();
+                if ($status === ProjectModel::COMPLETED) {
+                    return null;
+                }
                 if (!$model->update($id, $values)) {
                     return false;
                 }
@@ -128,6 +136,10 @@ class Projects extends BaseController
 
             return (int) $id;
         });
+
+        if ($id === null) {
+            return $this->completedProject((int) $existing['id']);
+        }
 
         return $this->nextPage('projects/' . $id, $existing === null ? 'Project created.' : 'Project updated.');
     }

@@ -1,10 +1,16 @@
+<?php $completed = $project['status'] === \App\Models\ProjectModel::COMPLETED; ?>
 <a class="back-link" href="<?= esc(site_url('projects')) ?>">← Projects</a>
 <header class="page-heading">
     <h1><?= esc($project['title']) ?></h1>
     <?php if ($canManage): ?>
         <div class="actions">
-            <a class="button" href="<?= esc(site_url('projects/' . $project['id'] . '/edit')) ?>">Edit project</a>
-            <a class="button button-primary" href="<?= esc(site_url('projects/' . $project['id'] . '/tasks/new')) ?>">New task</a>
+            <?php if ($completed): ?>
+                <button class="button" type="button" disabled>Edit project</button>
+                <button class="button" type="button" disabled>New task</button>
+            <?php else: ?>
+                <a class="button" href="<?= esc(site_url('projects/' . $project['id'] . '/edit')) ?>">Edit project</a>
+                <a class="button button-primary" href="<?= esc(site_url('projects/' . $project['id'] . '/tasks/new')) ?>">New task</a>
+            <?php endif ?>
         </div>
     <?php endif ?>
 </header>
@@ -25,6 +31,9 @@
             <dd><?= esc($project['assignee_name'] ?? 'Unassigned') ?></dd>
         </div>
     </dl>
+    <?php if ($completed && $canManage): ?>
+        <p class="muted">Editing and adding tasks are locked for this completed project.</p>
+    <?php endif ?>
     <?php if ($project['description'] !== ''): ?>
         <p class="description"><?= esc($project['description']) ?></p>
     <?php endif ?>

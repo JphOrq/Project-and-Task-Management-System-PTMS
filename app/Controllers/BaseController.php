@@ -49,4 +49,10 @@ abstract class BaseController extends Controller
     {
         return redirect()->to(site_url($path), 303)->with('success', $message);
     }
+
+    protected function completedProject(int $id): ResponseInterface
+    {
+        return redirect()->to(site_url('projects/' . $id), 303)
+            ->with('error', 'Editing and adding tasks are locked for this completed project.');
+    }
 }

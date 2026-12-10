@@ -6,7 +6,8 @@ use CodeIgniter\Model;
 
 class ProjectModel extends Model
 {
-    public const STATUSES = ['planned' => 'Planned', 'active' => 'In progress', 'completed' => 'Completed', 'archived' => 'Archived'];
+    public const COMPLETED = 'completed';
+    public const STATUSES = ['planned' => 'Planned', 'active' => 'In progress', self::COMPLETED => 'Completed', 'archived' => 'Archived'];
 
     protected $table = 'ptms_projects';
     protected $allowedFields = ['owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date'];
@@ -34,6 +35,14 @@ class ProjectModel extends Model
     public static function canManage(array $project, array $account): bool
     {
         return $account['role'] === 'admin' || (int) $project['owner_id'] === (int) $account['id'];
+    }
+
+    public function statusForUpdate(int $id): ?string
+    {
+        $table = $this->db->protectIdentifiers($this->table, true);
+        $project = $this->db->query("SELECT status FROM {$table} WHERE id = ? FOR UPDATE", [$id])->getRowArray();
+
+        return $project['status'] ?? null;
     }
 
     public function filtered(string $query, string $status): self
