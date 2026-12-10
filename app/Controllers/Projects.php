@@ -95,12 +95,18 @@ class Projects extends BaseController
 
     private function save(?array $existing = null): ResponseInterface
     {
+        $account = $this->account();
+        $rules = self::RULES;
+        if ($account['role'] !== 'admin') {
+            unset($rules['assignee_id']);
+        }
+
         $values = [];
-        foreach (array_keys(self::RULES) as $field) {
+        foreach (array_keys($rules) as $field) {
             $values[$field] = $this->input($field);
         }
-        $errors = $this->validationErrors($values, self::RULES);
-        if ($values['assignee_id'] !== '' && !isset($errors['assignee_id'])
+        $errors = $this->validationErrors($values, $rules);
+        if (isset($values['assignee_id']) && $values['assignee_id'] !== '' && !isset($errors['assignee_id'])
             && (new UserModel())->find((int) $values['assignee_id']) === null) {
             $errors['assignee_id'] = 'Choose an existing assignee.';
         }
@@ -109,8 +115,10 @@ class Projects extends BaseController
         }
 
         $values['due_date'] = $values['due_date'] === '' ? null : $values['due_date'];
-        $values['assignee_id'] = $values['assignee_id'] === '' ? null : (int) $values['assignee_id'];
-        $actor = (int) $this->account()['id'];
+        if (isset($values['assignee_id'])) {
+            $values['assignee_id'] = $values['assignee_id'] === '' ? null : (int) $values['assignee_id'];
+        }
+        $actor = (int) $account['id'];
         $id = Transaction::run(static function () use ($values, $existing, $actor): int|false|null {
             $model = new ProjectModel();
             if ($existing === null) {
@@ -162,9 +170,10 @@ class Projects extends BaseController
 
     private function form(array $project, array $errors = [], int $status = 200): ResponseInterface
     {
-        $assignees = (new UserModel())->assigneeOptions();
+        $account = $this->account();
+        $assignees = $account['role'] === 'admin' ? (new UserModel())->assigneeOptions() : [];
 
-        return $this->page('projects/form', compact('project', 'errors', 'assignees') + [
+        return $this->page('projects/form', compact('project', 'errors', 'assignees', 'account') + [
             'title' => isset($project['id']) ? 'Edit project' : 'New project',
             'section' => 'projects',
         ], $status);
