@@ -1,0 +1,14 @@
+Options -Indexes -MultiViews
+
+RewriteEngine On
+
+# Block hidden files and directories such as .env and .git.
+RewriteRule (^|/)\. - [F]
+
+RewriteCond %{HTTP:Authorization} .
+RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Serve public assets directly and route everything else through CodeIgniter.
+RewriteCond %{DOCUMENT_ROOT}/PTMS/public/$1 -f
+RewriteRule ^(.+)$ public/$1 [END]
+RewriteRule ^ public/index.php [END]
