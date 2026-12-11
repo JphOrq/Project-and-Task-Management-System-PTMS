@@ -43,6 +43,17 @@
         applyAppearance();
     }
 
+    const footer = document.querySelector('.main-footer.reveal');
+    if (footer && 'IntersectionObserver' in window) {
+        const footerObserver = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) {
+                footer.classList.add('is-revealed');
+                footerObserver.disconnect();
+            }
+        });
+        footerObserver.observe(footer);
+    }
+
     const resetCode = document.querySelector('#reset-code');
     if (resetCode && window.location.hash) {
         const code = new URLSearchParams(window.location.hash.slice(1)).get('token');
