@@ -219,8 +219,61 @@ class AuthController extends BaseController
             $hash = hash('sha256', $token);
             $users->update($id, ['reset_hash' => $hash, 'reset_expires_at' => date('Y-m-d H:i:s', time() + 1800)]);
             $url = rtrim(config('App')->baseURL, '/') . '/reset-password#token=' . $token;
-            $message = "Open this link to reset your PTMS password:\n{$url}\n\nReset code: {$token}\n\nThe code expires in 30 minutes.";
-            if (!(new Notifications())->send($email, 'Reset your PTMS password', $message)) {
+            $username = htmlspecialchars((string) $account['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $htmlMessage = <<<HTML
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body style="margin:0;padding:24px;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e5e7eb;">
+        <tr>
+            <td style="padding:28px 32px;background:#173b63;color:#ffffff;">
+                <div style="font-size:13px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;">PTMS Security</div>
+                <h1 style="margin:8px 0 0;font-size:24px;line-height:1.25;">Password Reset</h1>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:32px;">
+                <p style="margin:0 0 16px;font-size:16px;">Dear <strong>{$username}</strong>,</p>
+                <p style="margin:0 0 22px;font-size:15px;line-height:1.65;">We received a request to reset the password for your <strong>PTMS</strong> account. Use the secure button below to create a new password.</p>
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 24px;">
+                    <tr>
+                        <td align="center" style="border-radius:8px;background:#173b63;">
+                            <a href="{$url}" style="display:inline-block;padding:14px 24px;color:#ffffff;font-size:15px;font-weight:bold;text-decoration:none;border-radius:8px;">Reset my password</a>
+                        </td>
+                    </tr>
+                </table>
+                <p style="margin:0 0 10px;font-size:14px;line-height:1.65;color:#4b5563;">You can also use this reset code:</p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td align="center" style="padding:18px 12px;background:#eef5ff;border:1px solid #cbdcf5;border-radius:10px;">
+                            <div style="font-size:18px;font-weight:bold;line-height:1.5;letter-spacing:1px;color:#173b63;word-break:break-all;">{$token}</div>
+                        </td>
+                    </tr>
+                </table>
+                <p style="margin:22px 0 8px;font-size:15px;line-height:1.65;">This reset link and code will expire in <strong>30 minutes</strong>. Do not share them with anyone.</p>
+                <p style="margin:0;font-size:14px;line-height:1.65;color:#4b5563;">If you did not request a password reset, please ignore this email or report the activity to your system administrator immediately.</p>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:22px 32px;background:#f8fafc;border-top:1px solid #e5e7eb;">
+                <p style="margin:0 0 4px;font-size:14px;">At your service,</p>
+                <p style="margin:0 0 16px;font-size:14px;"><strong>PTMS Administrator</strong></p>
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#6b7280;">
+                    This is a system-generated email. Please do not reply.<br>
+                    Copyright &copy; 2026 PTMS. All rights reserved.
+                </p>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+HTML;
+            $plainMessage = "PTMS Password Reset\n\nDear {$account['username']},\n\nWe received a request to reset the password for your PTMS account.\n\nReset link: {$url}\n\nReset code: {$token}\n\nThis reset link and code expire in 30 minutes. Do not share them with anyone.\n\nIf you did not request a password reset, please ignore this email or report the activity to your system administrator immediately.\n\nAt your service,\nPTMS Administrator\n\nThis is a system-generated email. Please do not reply.\n\nCopyright 2026 PTMS. All rights reserved.";
+            if (!(new Notifications())->sendHtml($email, 'Reset your PTMS password', $htmlMessage, $plainMessage)) {
                 $users->invalidateReset($id, $hash);
             }
         }
