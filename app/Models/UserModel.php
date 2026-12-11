@@ -8,10 +8,11 @@ use CodeIgniter\Model;
 class UserModel extends Model
 {
     public const ROLES = ['member' => 'Member', 'admin' => 'Administrator'];
+    public const PASSWORD_RULE = 'required|min_length[12]|max_length[128]';
 
     protected $table = 'ptms_users';
     protected $allowedFields = [
-        'name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
+        'name', 'first_name', 'last_name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
         'ip_address', 'ip_created', 'generated_otp', 'otp_expires',
     ];
     protected $useTimestamps = true;

@@ -30,8 +30,9 @@
                     <?php endforeach ?>
                 </nav>
                 <div class="account">
-                    <div class="avatar" aria-hidden="true"><?= esc(mb_strtoupper(mb_substr($account['name'], 0, 1))) ?>
-                    </div>
+                    <a class="avatar" href="<?= esc(site_url('profile')) ?>" aria-label="Open profile"<?= ($section ?? '') === 'profile' ? ' aria-current="page"' : '' ?>>
+                        <?= esc(mb_strtoupper(mb_substr($account['name'], 0, 1))) ?>
+                    </a>
                     <div>
                         <strong><?= esc($account['name']) ?></strong><small><?= esc(\App\Models\UserModel::ROLES[$account['role']]) ?></small>
                     </div>

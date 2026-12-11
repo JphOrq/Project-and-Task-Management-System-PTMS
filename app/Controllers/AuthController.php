@@ -15,7 +15,6 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 class AuthController extends BaseController
 {
-    private const PASSWORD_RULE = 'required|min_length[12]|max_length[128]';
     private const OTP_SESSION_KEY = 'ptms_login_otp';
     private const OTP_LIFETIME = 300;
 
@@ -69,7 +68,7 @@ class AuthController extends BaseController
             'last_name' => ['label' => 'Last name', 'rules' => 'required|max_length[100]'],
             'name' => ['label' => 'Combined name', 'rules' => 'max_length[100]'],
             'email' => 'required|valid_email|max_length[254]',
-            'password' => self::PASSWORD_RULE,
+            'password' => UserModel::PASSWORD_RULE,
             'confirmation' => 'required|matches[password]',
         ]);
         if ($errors !== []) {
@@ -86,9 +85,11 @@ class AuthController extends BaseController
         while (true) {
             $username = $users->availableUsername($base);
             try {
-                Transaction::run(static function (BaseConnection $database) use ($users, $name, $username, $email, $passwordHash): void {
+                Transaction::run(static function (BaseConnection $database) use ($users, $name, $firstName, $lastName, $username, $email, $passwordHash): void {
                     $id = $users->insert([
                         'name' => $name,
+                        'first_name' => $firstName,
+                        'last_name' => $lastName,
                         'username' => $username,
                         'email' => $email,
                         'password_hash' => $passwordHash,
@@ -221,7 +222,7 @@ class AuthController extends BaseController
             'confirmation' => $this->input('confirmation', false),
         ], [
             'token' => 'required|regex_match[/\A[a-f0-9]{64}\z/]',
-            'password' => self::PASSWORD_RULE,
+            'password' => UserModel::PASSWORD_RULE,
             'confirmation' => 'required|matches[password]',
         ]);
         if ($errors !== []) {

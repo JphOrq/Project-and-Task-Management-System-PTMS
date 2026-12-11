@@ -18,6 +18,9 @@ $routes->post('reset-password', 'AuthController::reset');
 
 $routes->group('', ['filter' => 'account'], static function (RouteCollection $routes): void {
     $routes->post('logout', 'AuthController::logout');
+    $routes->get('profile', 'Profile::index');
+    $routes->post('profile/email', 'Profile::updateEmail');
+    $routes->post('profile/password', 'Profile::updatePassword');
     $routes->get('dashboard', 'Home::dashboard');
     $routes->get('projects', 'Projects::index');
     $routes->get('projects/new', 'Projects::new');
