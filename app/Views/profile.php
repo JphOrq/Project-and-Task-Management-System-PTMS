@@ -13,6 +13,24 @@
 
 <section class="panel form-panel">
     <div class="panel-heading">
+        <h2>Profile photo</h2>
+        <?php if ($account['photo_format'] !== null): ?>
+            <div class="avatar profile-photo"><img src="<?= esc(site_url('profile/photo')) ?>" alt="Current profile photo"></div>
+        <?php endif ?>
+    </div>
+    <?= view('components/errors', ['errors' => $photoErrors]) ?>
+    <form class="form-stack" method="post" action="<?= esc(site_url('profile/photo')) ?>" enctype="multipart/form-data">
+        <?= csrf_field() ?>
+        <label>Choose photo
+            <input type="file" name="profile_photo" accept="image/jpeg,image/png,image/webp" aria-describedby="profile-photo-hint" required>
+            <span class="muted" id="profile-photo-hint">JPEG, PNG, or WebP. 50 KB to 1 MB, up to 16 megapixels.</span>
+        </label>
+        <div class="actions"><button type="submit" class="button button-primary">Upload photo</button></div>
+    </form>
+</section>
+
+<section class="panel form-panel">
+    <div class="panel-heading">
         <h2>Email address</h2>
     </div>
     <?= view('components/errors', ['errors' => $emailErrors]) ?>

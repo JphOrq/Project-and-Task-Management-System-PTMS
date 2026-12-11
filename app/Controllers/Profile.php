@@ -3,12 +3,14 @@
 namespace App\Controllers;
 
 use App\Libraries\AccountSession;
+use App\Libraries\ProfilePhoto;
 use App\Libraries\Transaction;
 use App\Models\ActivityModel;
 use App\Models\RateLimitModel;
 use App\Models\UserModel;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
+use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
 
 class Profile extends BaseController
@@ -18,6 +20,50 @@ class Profile extends BaseController
     public function index(): ResponseInterface
     {
         return $this->settings();
+    }
+
+    public function photo(): ResponseInterface
+    {
+        $photo = (new UserModel())->profilePhoto((int) $this->account()['id']);
+        if (empty($photo['profile_photo']) || !isset($photo['photo_format'])
+            || !in_array($photo['photo_format'], ProfilePhoto::MIME_TYPES, true)) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $extension = substr($photo['photo_format'], strlen('image/'));
+
+        return $this->response->download('profile-photo.' . $extension, $photo['profile_photo'])->inline()->noCache()
+            ->setHeader('Content-Type', $photo['photo_format'])
+            ->setHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function updatePhoto(): ResponseInterface
+    {
+        $file = $this->request->getFile('profile_photo');
+        if ($file === null || !$file->isValid() || !ProfilePhoto::validSize($file->getSize())) {
+            return $this->settings('photo', ['photo' => 'Choose one photo between 50 KB and 1 MB.'], null, 422);
+        }
+        $contents = file_get_contents($file->getTempName());
+        $mime = $contents === false ? null : ProfilePhoto::mimeType($contents);
+        if ($mime === null) {
+            return $this->settings('photo', ['photo' => 'Choose a valid JPEG, PNG, or WebP image up to 16 megapixels.'], null, 422);
+        }
+
+        $account = $this->account();
+        $id = (int) $account['id'];
+        $updated = Transaction::run(static function (BaseConnection $database) use ($account, $id, $contents, $mime): ?bool {
+            $users = new UserModel($database);
+            $current = $users->forLoginUpdate($id);
+            if ($current === null || (int) $current['session_version'] !== (int) $account['session_version']) {
+                return null;
+            }
+
+            return $users->saveProfilePhoto($id, $contents, $mime, date('Y-m-d H:i:s'));
+        });
+
+        return $updated === null
+            ? redirect()->to(site_url('login'), 303)->with('error', 'Sign in again to update your photo.')
+            : $this->nextPage('profile', 'Profile photo updated.');
     }
 
     public function updateEmail(): ResponseInterface
@@ -121,6 +167,7 @@ class Profile extends BaseController
             'section' => 'profile',
             'account' => $account,
             'email' => $email ?? $account['email'],
+            'photoErrors' => $section === 'photo' ? $errors : [],
             'emailErrors' => $section === 'email' ? $errors : [],
             'passwordErrors' => $section === 'password' ? $errors : [],
         ], $status);

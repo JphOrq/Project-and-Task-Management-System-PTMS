@@ -31,7 +31,11 @@
                 </nav>
                 <div class="account">
                     <a class="avatar" href="<?= esc(site_url('profile')) ?>" aria-label="Open profile"<?= ($section ?? '') === 'profile' ? ' aria-current="page"' : '' ?>>
-                        <?= esc(mb_strtoupper(mb_substr($account['name'], 0, 1))) ?>
+                        <?php if ($account['photo_format'] !== null): ?>
+                            <img src="<?= esc(site_url('profile/photo')) ?>" alt="">
+                        <?php else: ?>
+                            <?= esc(mb_strtoupper(mb_substr($account['name'], 0, 1))) ?>
+                        <?php endif ?>
                     </a>
                     <div>
                         <strong><?= esc($account['name']) ?></strong><small><?= esc(\App\Models\UserModel::ROLES[$account['role']]) ?></small>

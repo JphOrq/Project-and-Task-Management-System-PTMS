@@ -11,12 +11,48 @@ class UserModel extends Model
     public const PASSWORD_RULE = 'required|min_length[12]|max_length[128]';
     public const USERNAME_RULE = 'required|min_length[3]|max_length[64]|regex_match[/\A[a-z0-9]+\z/]';
 
+    private const ACCOUNT_FIELDS = [
+        'id', 'name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
+        'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created', 'generated_otp', 'otp_expires', 'photo_format',
+    ];
+
     protected $table = 'ptms_users';
     protected $allowedFields = [
         'name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
         'ip_address', 'ip_created', 'generated_otp', 'otp_expires',
     ];
     protected $useTimestamps = true;
+
+    public function accountRecord(int $id): ?array
+    {
+        return $this->select(self::ACCOUNT_FIELDS)->find($id);
+    }
+
+    public function profilePhoto(int $id): ?array
+    {
+        return $this->builder()->select('profile_photo, photo_format')->where('id', $id)->get()->getRowArray();
+    }
+
+    public function saveProfilePhoto(int $id, string $photo, string $mime, ?string $updatedAt = null): bool
+    {
+        $this->db->initialize();
+        $table = $this->db->protectIdentifiers($this->table, true);
+        $statement = $this->db->connID->prepare(
+            "UPDATE {$table} SET profile_photo = ?, photo_format = ?, updated_at = COALESCE(?, updated_at) WHERE id = ?"
+        );
+        if ($statement === false) {
+            return false;
+        }
+
+        // Send the BLOB in binary form to stay within MySQL's packet limit.
+        $blob = null;
+        try {
+            return $statement->bind_param('bssi', $blob, $mime, $updatedAt, $id)
+                && $statement->send_long_data(0, $photo) && $statement->execute();
+        } finally {
+            $statement->close();
+        }
+    }
 
     public function byEmail(string $email): ?array
     {
@@ -30,7 +66,7 @@ class UserModel extends Model
 
     public function byUsername(string $username): ?array
     {
-        return $this->where('username', $username)->first();
+        return $this->select(self::ACCOUNT_FIELDS)->where('username', $username)->first();
     }
 
     public function byUsernameAndEmail(string $username, string $email): ?array

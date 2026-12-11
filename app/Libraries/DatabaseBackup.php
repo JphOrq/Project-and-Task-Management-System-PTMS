@@ -14,7 +14,10 @@ use RuntimeException;
 class DatabaseBackup
 {
     private const TABLES = [
-        'ptms_users' => ['id', 'name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created'],
+        'ptms_users' => [
+            'id', 'name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created',
+            'profile_photo', 'profile_photo_mime',
+        ],
         'ptms_projects' => ['id', 'owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
         'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
         'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
@@ -29,12 +32,23 @@ class DatabaseBackup
         $tables = Transaction::run(static function (BaseConnection $database): array {
             $tables = [];
             foreach (self::TABLES as $table => $fields) {
+                if ($table === 'ptms_users') {
+                    // Keep the field name used in version 9 backups.
+                    $fields = array_diff($fields, ['profile_photo_mime']);
+                    $fields[] = 'photo_format AS profile_photo_mime';
+                }
                 $tables[$table] = $database->table($table)->select($fields)->orderBy('id')->get()->getResultArray();
             }
+            foreach ($tables['ptms_users'] as &$user) {
+                if ($user['profile_photo'] !== null) {
+                    $user['profile_photo'] = base64_encode($user['profile_photo']);
+                }
+            }
+            unset($user);
 
             return $tables;
         });
-        $json = json_encode(['version' => 8, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['version' => 9, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $path = $directory . '/ptms-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
@@ -76,16 +90,27 @@ class DatabaseBackup
             if (!$database->table('ptms_rate_limits')->emptyTable()) {
                 throw new RuntimeException('Unable to clear expired authentication state.');
             }
+            $users = new UserModel($database);
             foreach ($tables as $table => $rows) {
+                $photos = [];
                 if ($table === 'ptms_users') {
                     foreach ($rows as &$row) {
                         $row['session_version'] = random_int(1, 2147483647);
+                        if (isset($row['profile_photo'])) {
+                            $photos[$row['id']] = [$row['profile_photo'], $row['profile_photo_mime']];
+                        }
+                        unset($row['profile_photo'], $row['profile_photo_mime']);
                     }
                     unset($row);
                 }
                 foreach (array_chunk($rows, 100) as $batch) {
                     if ($database->table($table)->insertBatch($batch) === false) {
                         throw new RuntimeException('Unable to restore a PTMS table.');
+                    }
+                }
+                foreach ($photos as $id => [$photo, $mime]) {
+                    if (!$users->saveProfilePhoto((int) $id, $photo, $mime)) {
+                        throw new RuntimeException('Unable to restore a profile photo.');
                     }
                 }
             }
@@ -96,7 +121,7 @@ class DatabaseBackup
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6, 7, 8], true) || !is_array($backup['tables'] ?? null)
+            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6, 7, 8, 9], true) || !is_array($backup['tables'] ?? null)
             || array_keys($backup['tables']) !== array_keys(self::TABLES)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
@@ -118,8 +143,8 @@ class DatabaseBackup
             if ($version < 4 && $table === 'ptms_users') {
                 $fields = array_values(array_diff($fields, ['2FA', 'ip_address', 'ip_created']));
             }
-            if ($version < 8 && $table === 'ptms_users') {
-                $fields = array_values(array_diff($fields, ['first_name', 'last_name']));
+            if ($version < 9 && $table === 'ptms_users') {
+                $fields = array_values(array_diff($fields, ['profile_photo', 'profile_photo_mime']));
             }
             $legacyProject = $version < 3 && $table === 'ptms_projects';
             if ($legacyProject) {
@@ -132,6 +157,7 @@ class DatabaseBackup
             foreach ($records as $index => $row) {
                 if ($version < 8 && $table === 'ptms_users') {
                     unset($row['first_name'], $row['last_name']);
+                    unset($tables[$table][$index]['first_name'], $tables[$table][$index]['last_name']);
                 }
                 if (
                     !is_array($row) || array_keys($row) !== $fields
@@ -166,6 +192,9 @@ class DatabaseBackup
                     if ($version < 4) {
                         $tables[$table][$index] += ['2FA' => 1, 'ip_address' => null, 'ip_created' => null];
                     }
+                    if ($version >= 9) {
+                        $tables[$table][$index]['profile_photo'] = $this->decodePhoto($row['profile_photo'], $row['profile_photo_mime']);
+                    }
                 }
                 if ($legacyProject) {
                     $tables[$table][$index]['assignee_id'] = null;
@@ -180,5 +209,22 @@ class DatabaseBackup
         }
 
         return $tables;
+    }
+
+    private function decodePhoto(mixed $encoded, mixed $mime): ?string
+    {
+        if ($encoded === null && $mime === null) {
+            return null;
+        }
+        if (!is_string($encoded) || strlen($encoded) > 4 * intdiv(ProfilePhoto::MAX_BYTES + 2, 3)
+            || !in_array($mime, ProfilePhoto::MIME_TYPES, true)) {
+            throw new RuntimeException('Invalid profile photo in PTMS backup.');
+        }
+        $photo = base64_decode($encoded, true);
+        if ($photo === false || ProfilePhoto::mimeType($photo) !== $mime) {
+            throw new RuntimeException('Invalid profile photo in PTMS backup.');
+        }
+
+        return $photo;
     }
 }
