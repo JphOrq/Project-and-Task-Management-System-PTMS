@@ -10,7 +10,6 @@ use App\Models\RateLimitModel;
 use App\Models\UserModel;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
-use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
 
 class Profile extends BaseController
@@ -24,17 +23,7 @@ class Profile extends BaseController
 
     public function photo(): ResponseInterface
     {
-        $photo = (new UserModel())->profilePhoto((int) $this->account()['id']);
-        if (empty($photo['profile_photo']) || !isset($photo['photo_format'])
-            || !in_array($photo['photo_format'], ProfilePhoto::MIME_TYPES, true)) {
-            throw PageNotFoundException::forPageNotFound();
-        }
-
-        $extension = substr($photo['photo_format'], strlen('image/'));
-
-        return $this->response->download('profile-photo.' . $extension, $photo['profile_photo'])->inline()->noCache()
-            ->setHeader('Content-Type', $photo['photo_format'])
-            ->setHeader('X-Content-Type-Options', 'nosniff');
+        return ProfilePhoto::response($this->response, (new UserModel())->profilePhoto((int) $this->account()['id']));
     }
 
     public function updatePhoto(): ResponseInterface

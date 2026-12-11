@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\ProfilePhoto;
 use App\Libraries\Transaction;
 use App\Models\ActivityModel;
 use App\Models\UserModel;
@@ -36,13 +37,18 @@ class Admin extends BaseController
         if ($query !== '') {
             $model->groupStart()->like('name', $query)->orLike('email', $query)->groupEnd();
         }
-        $users = $model->select('id, name, email, role')->orderBy('name')->orderBy('id')->paginate(15);
+        $users = $model->select('id, name, email, role, photo_format')->orderBy('name')->orderBy('id')->paginate(15);
 
         return $this->page('admin/users', compact('users', 'query') + [
             'title' => 'Manage users',
             'section' => 'users',
             'pager' => $model->pager->only(['q']),
         ]);
+    }
+
+    public function userPhoto(int $id): ResponseInterface
+    {
+        return ProfilePhoto::response($this->response, (new UserModel())->profilePhoto($id));
     }
 
     public function role(int $id): ResponseInterface

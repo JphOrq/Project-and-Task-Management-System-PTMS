@@ -47,5 +47,6 @@ $routes->group('', ['filter' => 'account'], static function (RouteCollection $ro
 $routes->group('admin', ['filter' => 'account:admin'], static function (RouteCollection $routes): void {
     $routes->get('activity', 'Admin::activity');
     $routes->get('users', 'Admin::users');
+    $routes->get('users/(:num)/photo', 'Admin::userPhoto/$1');
     $routes->post('users/(:num)/role', 'Admin::role/$1');
 });

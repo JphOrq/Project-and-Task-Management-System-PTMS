@@ -17,7 +17,18 @@
                 <tbody>
                     <?php foreach ($users as $user): ?>
                         <tr>
-                            <td><strong><?= esc($user['name']) ?></strong><small><?= esc($user['email']) ?></small></td>
+                            <td>
+                                <div class="user-cell">
+                                    <span class="avatar" aria-hidden="true">
+                                        <?php if ($user['photo_format'] !== null): ?>
+                                            <img src="<?= esc(site_url('admin/users/' . $user['id'] . '/photo')) ?>" alt="" loading="lazy">
+                                        <?php else: ?>
+                                            <?= esc(mb_strtoupper(mb_substr($user['name'], 0, 1))) ?>
+                                        <?php endif ?>
+                                    </span>
+                                    <div><strong><?= esc($user['name']) ?></strong><small><?= esc($user['email']) ?></small></div>
+                                </div>
+                            </td>
                             <td>
                                 <?php if ((int) $user['id'] === (int) $account['id']): ?>
                                     <?= esc(\App\Models\UserModel::ROLES[$user['role']]) ?>

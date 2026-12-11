@@ -754,6 +754,17 @@ td:first-child {
     min-width: 12rem;
 }
 
+.user-cell {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+}
+
+.user-cell .avatar {
+    flex-shrink: 0;
+    color: #fff;
+}
+
 .item-link {
     font-weight: 650;
 }
