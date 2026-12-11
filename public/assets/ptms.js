@@ -63,6 +63,72 @@
         }
     }
 
+    const profilePasswordForm = document.querySelector('#profile-password-form');
+    if (profilePasswordForm) {
+        const currentPassword = profilePasswordForm.elements.namedItem('current_password');
+        const password = profilePasswordForm.elements.namedItem('password');
+        const confirmation = profilePasswordForm.elements.namedItem('confirmation');
+        const requirements = profilePasswordForm.querySelector('#password-requirements');
+        const feedback = profilePasswordForm.querySelector('#password-match');
+        const minLength = Number(password.dataset.minLength);
+        const maxLength = Number(password.dataset.maxLength);
+        const fieldChecks = {
+            length: (value) => {
+                const length = [...value].length;
+                return length >= minLength && length <= maxLength;
+            },
+            different: (value) => value !== currentPassword.value,
+        };
+        const rules = Array.from(requirements.querySelectorAll('[data-password-rule]'), (item) => {
+            const rule = item.dataset.passwordRule;
+            let check = fieldChecks[rule];
+            if (!check) {
+                const pattern = new RegExp(rule, 'us');
+                check = (value) => pattern.test(value);
+            }
+            return {item, status: item.querySelector('.sr-only'), check};
+        });
+
+        function validatePasswords() {
+            const value = password.value;
+            const hasPassword = value !== '';
+            let ready = hasPassword;
+            for (const {item, status, check} of rules) {
+                const met = hasPassword && check(value);
+                item.dataset.met = hasPassword ? String(met) : '';
+                status.textContent = hasPassword ? (met ? 'Met. ' : 'Not met. ') : '';
+                ready = ready && met;
+            }
+
+            password.setCustomValidity(hasPassword && !ready ? 'Meet the new password requirements.' : '');
+            confirmation.disabled = !ready;
+            const hasConfirmation = ready && confirmation.value !== '';
+            const matches = hasConfirmation && confirmation.value === value;
+            confirmation.setCustomValidity(hasConfirmation && !matches ? 'Passwords do not match.' : '');
+            confirmation.setAttribute('aria-invalid', String(hasConfirmation && !matches));
+            feedback.dataset.match = hasConfirmation ? String(matches) : '';
+            const message = hasConfirmation ? (matches ? 'Passwords match.' : 'Passwords do not match.') : '';
+            if (feedback.textContent !== message) {
+                feedback.textContent = message;
+            }
+        }
+
+        requirements.hidden = document.activeElement !== password;
+        password.addEventListener('focus', () => {
+            requirements.hidden = false;
+            validatePasswords();
+        });
+        password.addEventListener('blur', () => {
+            requirements.hidden = true;
+        });
+        for (const input of [currentPassword, password, confirmation]) {
+            input.addEventListener('input', validatePasswords);
+            input.addEventListener('change', validatePasswords);
+        }
+        window.addEventListener('pageshow', validatePasswords);
+        validatePasswords();
+    }
+
     const otpInput = document.querySelector('#otp');
     const otpDigits = Array.from(document.querySelectorAll('.otp-digit'));
     if (otpInput && otpDigits.length === 6) {

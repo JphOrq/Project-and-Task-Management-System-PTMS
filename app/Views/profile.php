@@ -48,18 +48,38 @@
         <h2>Change password</h2>
     </div>
     <?= view('components/errors', ['errors' => $passwordErrors]) ?>
-    <form class="form-stack" method="post" action="<?= esc(site_url('profile/password')) ?>">
+    <?php
+    $minLength = \App\Models\UserModel::PASSWORD_MIN_LENGTH;
+    $maxLength = \App\Models\UserModel::PASSWORD_MAX_LENGTH;
+    ?>
+    <form class="form-stack" id="profile-password-form" method="post" action="<?= esc(site_url('profile/password')) ?>">
         <?= csrf_field() ?>
         <label>Current password
             <input type="password" name="current_password" maxlength="512" autocomplete="current-password" required>
         </label>
-        <label>New password <span class="muted">At least 12 characters</span>
-            <input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required>
-        </label>
-        <label>Confirm new password
-            <input type="password" name="confirmation" minlength="12" maxlength="128" autocomplete="new-password"
-                required>
-        </label>
+        <div>
+            <label>New password
+                <input type="password" name="password" minlength="<?= $minLength ?>" autocomplete="new-password"
+                    data-min-length="<?= $minLength ?>" data-max-length="<?= $maxLength ?>"
+                    aria-describedby="password-requirements" required>
+            </label>
+            <div class="password-requirements" id="password-requirements">
+                <p>New password requirements</p>
+                <ul>
+                    <li data-password-rule="length"><span class="sr-only"></span>Use <?= $minLength ?> to <?= $maxLength ?> characters.</li>
+                    <?php foreach ($passwordPatterns as $message => $pattern): ?>
+                        <li data-password-rule="<?= esc($pattern, 'attr') ?>"><span class="sr-only"></span><?= esc($message) ?></li>
+                    <?php endforeach ?>
+                    <li data-password-rule="different"><span class="sr-only"></span>Use a different password from your current one.</li>
+                </ul>
+            </div>
+        </div>
+        <div>
+            <label>Confirm new password
+                <input type="password" name="confirmation" autocomplete="new-password" aria-describedby="password-match" required>
+            </label>
+            <p id="password-match" class="password-match" role="status"></p>
+        </div>
         <div class="actions"><button type="submit" class="button button-primary">Update password</button></div>
     </form>
 </section>

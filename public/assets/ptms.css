@@ -660,6 +660,45 @@ progress {
     gap: 1rem;
 }
 
+.password-requirements {
+    margin-top: .4rem;
+    padding: .65rem .85rem;
+    border: 1px solid var(--border);
+    border-radius: .45rem;
+    font-size: .875rem;
+}
+
+.password-requirements ul {
+    margin: .25rem 0 0;
+    padding-inline-start: 1.15rem;
+}
+
+.password-requirements [data-met="true"]::marker {
+    content: "✓ ";
+    color: var(--success);
+}
+
+.password-requirements [data-met="false"]::marker {
+    content: "✕ ";
+    color: var(--danger);
+}
+
+.password-match {
+    font-size: .875rem;
+}
+
+.password-match:not(:empty) {
+    margin-top: .4rem;
+}
+
+.password-match[data-match="true"] {
+    color: var(--success);
+}
+
+.password-match[data-match="false"] {
+    color: var(--danger);
+}
+
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

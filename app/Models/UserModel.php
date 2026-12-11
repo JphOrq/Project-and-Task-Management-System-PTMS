@@ -8,7 +8,9 @@ use CodeIgniter\Model;
 class UserModel extends Model
 {
     public const ROLES = ['member' => 'Member', 'admin' => 'Administrator'];
-    public const PASSWORD_RULE = 'required|min_length[12]|max_length[128]';
+    public const PASSWORD_MIN_LENGTH = 12;
+    public const PASSWORD_MAX_LENGTH = 128;
+    public const PASSWORD_RULE = 'required|min_length[' . self::PASSWORD_MIN_LENGTH . ']|max_length[' . self::PASSWORD_MAX_LENGTH . ']';
     public const USERNAME_RULE = 'required|min_length[3]|max_length[64]|regex_match[/\A[a-z0-9]+\z/]';
 
     private const ACCOUNT_FIELDS = [
