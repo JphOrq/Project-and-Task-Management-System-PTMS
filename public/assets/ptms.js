@@ -52,6 +52,55 @@
         }
     }
 
+    const otpInput = document.querySelector('#otp');
+    const otpDigits = Array.from(document.querySelectorAll('.otp-digit'));
+    if (otpInput && otpDigits.length === 6) {
+        const syncOtp = () => {
+            otpInput.value = otpDigits.map((digit) => digit.value).join('');
+        };
+
+        otpDigits.forEach((digit, index) => {
+            digit.addEventListener('input', () => {
+                digit.value = digit.value.replace(/\D/g, '').slice(-1);
+                syncOtp();
+                if (digit.value && index < otpDigits.length - 1) {
+                    otpDigits[index + 1].focus();
+                }
+            });
+
+            digit.addEventListener('keydown', (event) => {
+                if (event.key === 'Backspace' && !digit.value && index > 0) {
+                    otpDigits[index - 1].value = '';
+                    otpDigits[index - 1].focus();
+                    syncOtp();
+                }
+                if (event.key === 'ArrowLeft' && index > 0) {
+                    event.preventDefault();
+                    otpDigits[index - 1].focus();
+                }
+                if (event.key === 'ArrowRight' && index < otpDigits.length - 1) {
+                    event.preventDefault();
+                    otpDigits[index + 1].focus();
+                }
+            });
+
+            digit.addEventListener('paste', (event) => {
+                event.preventDefault();
+                const pasted = (event.clipboardData?.getData('text') ?? '').replace(/\D/g, '').slice(0, 6);
+                if (!pasted) {
+                    return;
+                }
+                otpDigits.forEach((box, boxIndex) => {
+                    box.value = pasted[boxIndex] ?? '';
+                });
+                syncOtp();
+                otpDigits[Math.min(pasted.length, 6) - 1]?.focus();
+            });
+        });
+
+        otpDigits[0].focus();
+    }
+
     const indicator = document.querySelector('#page-loading');
     document.addEventListener('submit', (event) => {
         const form = event.target;

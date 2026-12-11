@@ -444,6 +444,91 @@ progress {
     margin-bottom: 1rem;
 }
 
+.otp-description {
+    text-align: center;
+    color: var(--muted);
+}
+
+.otp-expiry {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    width: fit-content;
+    margin: 0 auto 1.25rem;
+    padding: .38rem .65rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-size: .78rem;
+    font-weight: 700;
+}
+
+.otp-expiry-dot {
+    width: .45rem;
+    height: .45rem;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.otp-fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.otp-fieldset legend {
+    width: 100%;
+    margin-bottom: .65rem;
+    font-size: .9rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.otp-inputs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: .55rem;
+}
+
+.otp-inputs .otp-digit {
+    height: 3.8rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: .75rem;
+    background: var(--surface);
+    font-size: 1.55rem;
+    font-weight: 800;
+    text-align: center;
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.otp-inputs .otp-digit:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+    outline: none;
+    transform: translateY(-2px);
+}
+
+.otp-inputs .otp-digit:not(:placeholder-shown) {
+    border-color: var(--accent-text);
+}
+
+@media (max-width: 420px) {
+    .otp-inputs {
+        gap: .35rem;
+    }
+
+    .otp-inputs .otp-digit {
+        height: 3.25rem;
+        border-radius: .55rem;
+        font-size: 1.3rem;
+    }
+}
+
 .auth-links {
     display: flex;
     justify-content: space-between;
