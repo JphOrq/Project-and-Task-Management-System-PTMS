@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
     <title><?= esc($title) ?> · PTMS</title>
+    <link rel="icon" href="<?= esc(base_url('assets/img/project-task-logo-2.ico')) ?>" type="image/png">
     <link rel="stylesheet" href="<?= esc(base_url('assets/ptms.css')) ?>">
     <script src="<?= esc(base_url('assets/ptms.js')) ?>" defer></script>
 </head>
