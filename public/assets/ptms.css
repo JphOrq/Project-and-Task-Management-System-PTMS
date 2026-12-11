@@ -774,6 +774,34 @@ textarea {
     color: #fff;
 }
 
+.back-to-top {
+    position: fixed;
+    z-index: 4;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border-radius: 50%;
+}
+
+.back-to-top::after {
+    position: absolute;
+    inset: -4px;
+    border-radius: inherit;
+    background: conic-gradient(var(--accent-text) var(--scroll-progress, 0%), var(--border) 0%);
+    mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    pointer-events: none;
+    content: "";
+}
+
+.back-to-top:focus-visible {
+    outline-offset: 6px;
+}
+
+.back-to-top img {
+    filter: invert(2);
+}
 .button-danger {
     background: var(--danger-bg);
     color: var(--danger);

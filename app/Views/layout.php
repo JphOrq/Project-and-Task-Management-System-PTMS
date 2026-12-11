@@ -101,6 +101,9 @@
             </footer>
         </div>
     </div>
+    <button type="button" class="button button-primary back-to-top" id="back-to-top" aria-label="Back to top" title="Back to top" hidden>
+        <img src="<?= esc(base_url('assets/img/up-arrow.png')) ?>" alt="" width="40" height="40">
+    </button>
 </body>
 
 </html>
