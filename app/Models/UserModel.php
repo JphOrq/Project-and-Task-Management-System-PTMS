@@ -33,6 +33,11 @@ class UserModel extends Model
         return $this->where('username', $username)->first();
     }
 
+    public function byUsernameAndEmail(string $username, string $email): ?array
+    {
+        return $this->where('username', $username)->where('email', $email)->first();
+    }
+
     public function availableUsername(string $base): string
     {
         $users = $this->builder()->select('username')->like('username', $base, 'after')->get()->getResultArray();

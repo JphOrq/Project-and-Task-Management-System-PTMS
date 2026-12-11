@@ -203,24 +203,38 @@ class AuthController extends BaseController
 
     public function forgot(): ResponseInterface
     {
+        $username = mb_strtolower(trim($this->input('username')));
         $email = mb_strtolower($this->input('email'));
-        if (!$this->allowed('password-reset-email', 12, $email, 3)) {
-            return $this->limited('forgot-password', ['email' => $email]);
+        $values = ['username' => $username, 'email' => $email];
+        if (!$this->allowed('password-reset-email', 12, $username . ':' . $email, 3)) {
+            return $this->limited('forgot-password', $values);
         }
-        $errors = $this->validationErrors(['email' => $email], ['email' => 'required|valid_email|max_length[254]']);
+        $errors = $this->validationErrors($values, [
+            'username' => ['label' => 'Username', 'rules' => 'required|max_length[64]'],
+            'email' => ['label' => 'Email address', 'rules' => 'required|valid_email|max_length[254]'],
+        ]);
         if ($errors !== []) {
-            return $this->form('forgot-password', ['email' => $email], $errors, 422);
+            return $this->form('forgot-password', $values, $errors, 422);
         }
 
         $users = new UserModel();
-        foreach ($users->byEmails($email) as $account) {
-            $id = (int) $account['id'];
-            $token = bin2hex(random_bytes(32));
-            $hash = hash('sha256', $token);
-            $users->update($id, ['reset_hash' => $hash, 'reset_expires_at' => date('Y-m-d H:i:s', time() + 1800)]);
-            $url = rtrim(config('App')->baseURL, '/') . '/reset-password#token=' . $token;
-            $username = htmlspecialchars((string) $account['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $htmlMessage = <<<HTML
+        $account = $users->byUsernameAndEmail($username, $email);
+        if ($account === null) {
+            return $this->form(
+                'forgot-password',
+                $values,
+                ['account' => 'The username and email address do not match an account.'],
+                422,
+            );
+        }
+
+        $id = (int) $account['id'];
+        $token = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $token);
+        $users->update($id, ['reset_hash' => $hash, 'reset_expires_at' => date('Y-m-d H:i:s', time() + 1800)]);
+        $url = rtrim(config('App')->baseURL, '/') . '/reset-password#token=' . $token;
+        $username = htmlspecialchars((string) $account['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $htmlMessage = <<<HTML
 <!doctype html>
 <html>
 <head>
@@ -272,10 +286,9 @@ class AuthController extends BaseController
 </body>
 </html>
 HTML;
-            $plainMessage = "PTMS Password Reset\n\nDear {$account['username']},\n\nWe received a request to reset the password for your PTMS account.\n\nReset link: {$url}\n\nReset code: {$token}\n\nThis reset link and code expire in 30 minutes. Do not share them with anyone.\n\nIf you did not request a password reset, please ignore this email or report the activity to your system administrator immediately.\n\nAt your service,\nPTMS Administrator\n\nThis is a system-generated email. Please do not reply.\n\nCopyright 2026 PTMS. All rights reserved.";
-            if (!(new Notifications())->sendHtml($email, 'Reset your PTMS password', $htmlMessage, $plainMessage)) {
-                $users->invalidateReset($id, $hash);
-            }
+        $plainMessage = "PTMS Password Reset\n\nDear {$account['username']},\n\nWe received a request to reset the password for your PTMS account.\n\nReset link: {$url}\n\nReset code: {$token}\n\nThis reset link and code expire in 30 minutes. Do not share them with anyone.\n\nIf you did not request a password reset, please ignore this email or report the activity to your system administrator immediately.\n\nAt your service,\nPTMS Administrator\n\nThis is a system-generated email. Please do not reply.\n\nCopyright 2026 PTMS. All rights reserved.";
+        if (!(new Notifications())->sendHtml($email, 'Reset your PTMS password', $htmlMessage, $plainMessage)) {
+            $users->invalidateReset($id, $hash);
         }
 
         return $this->nextPage('forgot-password', 'If that email is registered, you’ll receive password reset instructions.');

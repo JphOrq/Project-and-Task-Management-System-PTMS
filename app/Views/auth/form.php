@@ -1,7 +1,7 @@
 <section class="auth-panel panel">
     <h1><?= esc($title) ?></h1>
     <?php if ($mode === 'forgot-password'): ?>
-        <p class="muted">Enter the email address for your account to request a reset code.</p>
+        <p class="muted">Enter your username and account email to request a password reset code.</p>
     <?php elseif ($mode === 'reset-password'): ?>
         <p class="muted">Use the reset code from your email to choose a new password.</p>
     <?php endif ?>
@@ -19,7 +19,12 @@
         <?php if ($mode === 'login'): ?>
             <label>Username<input name="username" value="<?= esc($values['username'] ?? '') ?>" maxlength="64"
                     autocomplete="username" required></label>
-        <?php elseif ($mode === 'forgot-password' || $mode === 'register'): ?>
+        <?php elseif ($mode === 'forgot-password'): ?>
+            <label>Username<input name="username" value="<?= esc($values['username'] ?? '') ?>" maxlength="64"
+                    autocomplete="username" required></label>
+            <label>Email<input name="email" type="email" value="<?= esc($values['email'] ?? '') ?>" maxlength="254"
+                    autocomplete="email" required></label>
+        <?php elseif ($mode === 'register'): ?>
             <label>Email<input name="email" type="email" value="<?= esc($values['email'] ?? '') ?>" maxlength="254"
                     autocomplete="email" required></label>
         <?php else: ?>
