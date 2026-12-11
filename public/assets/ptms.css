@@ -517,6 +517,26 @@ progress {
     border-color: var(--accent-text);
 }
 
+.otp-inputs .otp-digit:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
+.otp-expiry.is-locked {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.otp-expiry.is-locked .otp-expiry-dot {
+    background: var(--danger);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.button:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
 @media (max-width: 420px) {
     .otp-inputs {
         gap: .35rem;

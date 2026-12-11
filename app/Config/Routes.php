@@ -11,6 +11,7 @@ $routes->get('login', 'AuthController::loginForm');
 $routes->post('login', 'AuthController::login');
 $routes->get('verify-otp', 'AuthController::otpForm');
 $routes->post('verify-otp', 'AuthController::verifyOtp');
+$routes->post('resend-otp', 'AuthController::resendOtp');
 $routes->get('forgot-password', 'AuthController::forgotForm');
 $routes->post('forgot-password', 'AuthController::forgot');
 $routes->get('reset-password', 'AuthController::resetForm');

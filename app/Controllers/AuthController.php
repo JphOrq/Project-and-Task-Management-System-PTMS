@@ -146,20 +146,50 @@ class AuthController extends BaseController
         if ($pending === null) {
             return $this->expiredOtp();
         }
-
-        $limits = new RateLimitModel();
-        if (!$limits->take('login-otp-attempt:' . $pending['digest'], 5, self::OTP_LIFETIME)) {
-            $this->discardPendingOtp();
-
-            return redirect()->to(site_url('login'), 303)->with('error', 'Too many attempts. Sign in again for a new code.');
+        if ((int) $pending['expires'] <= time()) {
+            return $this->otpPage(['otp' => 'This verification code has expired. Resend a new OTP.'], 410);
         }
 
         $code = $this->input('otp');
         if (!preg_match('/\A[0-9]{6}\z/', $code) || !hash_equals($pending['digest'], hash_hmac('sha256', $code, $pending['key']))) {
-            return $this->otpPage(['otp' => 'Enter the six-digit code from your email.'], 422);
+            $attempts = (int) ($pending['attempts'] ?? 0) + 1;
+            $pending['attempts'] = $attempts;
+            if ($attempts >= 3) {
+                $this->discardPendingOtp();
+
+                return redirect()->to(site_url('login'), 303)
+                    ->with('error', 'Too many wrong OTP attempts. Sign in again to request a new code.');
+            }
+            session()->set(self::OTP_SESSION_KEY, $pending);
+            $remaining = 3 - $attempts;
+            return $this->otpPage([
+                'otp' => "The verification code is incorrect. {$remaining} attempt" . ($remaining === 1 ? '' : 's') . ' remaining.',
+            ], 422);
         }
 
         return $this->finishLogin($pending['id'], $pending['version'], $pending['digest']);
+    }
+
+    public function resendOtp(): ResponseInterface
+    {
+        $pending = session()->get(self::OTP_SESSION_KEY);
+        if (!is_array($pending)) {
+            return redirect()->to(site_url('login'), 303)->with('error', 'There is no active sign-in verification.');
+        }
+
+        $now = time();
+        $resendAt = (int) ($pending['resend_at'] ?? 0);
+        if ($resendAt > $now) {
+            $remaining = $resendAt - $now;
+            return $this->otpPage(['otp' => "Please wait {$remaining} seconds before resending the OTP."], 429);
+        }
+
+        $account = (new UserModel())->forLoginUpdate((int) $pending['id']);
+        if ($account === null) {
+            return redirect()->to(site_url('login'), 303)->with('error', 'Your sign-in changed. Sign in again.');
+        }
+
+        return $this->sendLoginOtp($account, ['username' => $account['username']]);
     }
 
     public function logout(): ResponseInterface
@@ -323,7 +353,15 @@ HTML;
 
         $session = session();
         $session->regenerate(true);
-        $session->set(self::OTP_SESSION_KEY, compact('id', 'version', 'digest', 'key', 'expires'));
+        $session->set(self::OTP_SESSION_KEY, [
+            'id' => $id,
+            'version' => $version,
+            'digest' => $digest,
+            'key' => $key,
+            'expires' => $expires,
+            'attempts' => 0,
+            'resend_at' => time() + 60,
+        ]);
 
         return redirect()->to(site_url('verify-otp'), 303)->noCache();
     }
@@ -383,8 +421,7 @@ HTML;
     private function pendingOtp(): ?array
     {
         $pending = session()->get(self::OTP_SESSION_KEY);
-
-        return is_array($pending) && $pending['expires'] > time() ? $pending : null;
+        return is_array($pending) ? $pending : null;
     }
 
     private function discardPendingOtp(): void
@@ -406,7 +443,16 @@ HTML;
 
     private function otpPage(array $errors = [], int $status = 200): ResponseInterface
     {
-        return $this->page('auth/otp', ['title' => 'Verify your sign-in', 'errors' => $errors], $status);
+        $pending = session()->get(self::OTP_SESSION_KEY);
+        $pending = is_array($pending) ? $pending : [];
+
+        return $this->page('auth/otp', [
+            'title' => 'Verify your sign-in',
+            'errors' => $errors,
+            'expiresAt' => (int) ($pending['expires'] ?? 0),
+            'resendAt' => (int) ($pending['resend_at'] ?? 0),
+            'attempts' => (int) ($pending['attempts'] ?? 0),
+        ], $status);
     }
 
     private function allowed(string $action, int $perIp, string $email = '', int $perEmail = 0): bool

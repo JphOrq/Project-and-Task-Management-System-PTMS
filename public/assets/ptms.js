@@ -101,6 +101,69 @@
         otpDigits[0].focus();
     }
 
+    const otpForm = document.querySelector('#otp-verification-form');
+    const otpAction = document.querySelector('#otp-action');
+    const otpExpiry = document.querySelector('#otp-expiry');
+    const otpExpiryText = document.querySelector('#otp-expiry-text');
+    if (otpForm && otpAction && otpExpiry && otpExpiryText) {
+        let expiresAt = Number(otpExpiry.dataset.expiresAt || 0) * 1000;
+        let resendAt = Number(otpExpiry.dataset.resendAt || 0) * 1000;
+        let expired = false;
+
+        const formatTime = (milliseconds) => {
+            const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            return `${minutes}:${String(seconds).padStart(2, '0')}`;
+        };
+
+        const updateOtpTimers = () => {
+            const now = Date.now();
+            const remainingExpiry = expiresAt - now;
+            otpDigits.forEach((digit) => {
+                digit.disabled = false;
+            });
+            otpAction.disabled = false;
+
+            if (remainingExpiry > 0) {
+                expired = false;
+                otpExpiryText.textContent = `Code expires in ${formatTime(remainingExpiry)}`;
+                otpAction.textContent = 'Verify and sign in';
+                otpForm.action = otpForm.dataset.verifyUrl || otpForm.action;
+                otpInput.required = true;
+            } else {
+                expired = true;
+                const remainingResend = resendAt - now;
+                otpExpiryText.textContent = 'Code expired';
+                otpDigits.forEach((digit) => {
+                    digit.disabled = true;
+                    digit.required = false;
+                });
+                otpInput.required = false;
+
+                if (remainingResend > 0) {
+                    otpAction.disabled = true;
+                    otpAction.textContent = `Resend in ${formatTime(remainingResend)}`;
+                    otpForm.action = otpForm.dataset.verifyUrl;
+                } else {
+                    otpAction.disabled = false;
+                    otpAction.textContent = 'Resend OTP';
+                    otpForm.action = otpForm.dataset.resendUrl;
+                }
+            }
+        };
+
+        otpForm.dataset.verifyUrl = otpForm.action;
+        updateOtpTimers();
+        window.setInterval(updateOtpTimers, 1000);
+
+        otpForm.addEventListener('submit', (event) => {
+            if (expired) {
+                otpInput.value = '';
+            }
+        });
+    }
+
     const indicator = document.querySelector('#page-loading');
     document.addEventListener('submit', (event) => {
         const form = event.target;
