@@ -76,10 +76,6 @@ class AuthController extends BaseController
         }
 
         $users = new UserModel();
-        if ($users->byEmail($email) !== null) {
-            return $this->form('register', $values, ['email' => 'An account is already registered for this email.'], 422);
-        }
-
         $base = Username::base($firstName, $lastName);
         $passwordHash = password_hash($password, PASSWORD_ARGON2ID);
         while (true) {
@@ -103,9 +99,6 @@ class AuthController extends BaseController
             } catch (DatabaseException $exception) {
                 if ((int) $exception->getCode() !== 1062) {
                     throw $exception;
-                }
-                if ($users->byEmail($email) !== null) {
-                    return $this->form('register', $values, ['email' => 'An account is already registered for this email.'], 422);
                 }
                 // Retry only when another registration claimed this username.
                 if ($users->where('username', $username)->first() === null) {
@@ -131,7 +124,14 @@ class AuthController extends BaseController
         }
 
         $users = new UserModel();
-        $account = strlen($email) <= 254 && strlen($password) <= 512 ? $users->byEmail($email) : null;
+        $matches = strlen($email) <= 254 && strlen($password) <= 512 ? $users->byEmails($email) : [];
+        $account = null;
+        foreach ($matches as $match) {
+            if (password_verify($password, $match['password_hash'])) {
+                $account = $match;
+                break;
+            }
+        }
         if ($account === null) {
             password_hash(random_bytes(16), PASSWORD_ARGON2ID);
         }
@@ -192,8 +192,7 @@ class AuthController extends BaseController
         }
 
         $users = new UserModel();
-        $account = $users->byEmail($email);
-        if ($account !== null) {
+        foreach ($users->byEmails($email) as $account) {
             $id = (int) $account['id'];
             $token = bin2hex(random_bytes(32));
             $hash = hash('sha256', $token);

@@ -28,7 +28,7 @@ class CreatePtmsTables extends Migration
             'reset_expires_at' => $dateTime + ['null' => true],
         ] + $timestamps);
         $this->forge->addKey('id', true);
-        $this->forge->addUniqueKey('email');
+        $this->forge->addKey('email');
         $this->forge->addUniqueKey('reset_hash');
         $this->forge->createTable('ptms_users', true, $options);
 

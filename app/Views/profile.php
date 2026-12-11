@@ -25,9 +25,6 @@
         <label>Email address
             <input type="email" name="email" value="<?= esc($email) ?>" maxlength="254" autocomplete="email" required>
         </label>
-        <label>Current password
-            <input type="password" name="current_password" maxlength="512" autocomplete="current-password" required>
-        </label>
         <div class="actions"><button type="submit" class="button button-primary">Save email</button></div>
     </form>
 </section>

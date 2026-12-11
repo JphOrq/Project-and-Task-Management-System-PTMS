@@ -23,16 +23,14 @@ class Profile extends BaseController
     public function updateEmail(): ResponseInterface
     {
         $email = mb_strtolower($this->input('email'));
-        $currentPassword = $this->input('current_password', false);
-        $errors = $this->validationErrors(['email' => $email, 'current_password' => $currentPassword], [
+        $errors = $this->validationErrors(['email' => $email], [
             'email' => ['label' => 'Email address', 'rules' => 'required|valid_email|max_length[254]'],
-            'current_password' => self::CURRENT_PASSWORD,
         ]);
         if ($errors !== []) {
             return $this->settings('email', $errors, $email, 422);
         }
 
-        return $this->change('email', $email, $currentPassword);
+        return $this->change('email', $email);
     }
 
     public function updatePassword(): ResponseInterface
@@ -55,26 +53,25 @@ class Profile extends BaseController
         return $this->change('password', $password, $currentPassword);
     }
 
-    private function change(string $section, string $value, string $currentPassword): ResponseInterface
+    private function change(string $section, string $value, ?string $currentPassword = null): ResponseInterface
     {
         $account = $this->account();
         $id = (int) $account['id'];
         $email = $section === 'email' ? $value : null;
-        if (!(new RateLimitModel())->take('profile-verification:' . $id, 10, 900)) {
-            return $this->settings($section, ['limit' => 'Too many attempts. Try again in 15 minutes.'], $email, 429)
-                ->setHeader('Retry-After', '900');
-        }
-        if (strlen($currentPassword) > 512 || !password_verify($currentPassword, $account['password_hash'])) {
-            return $this->settings($section, ['current_password' => 'The current password is incorrect.'], $email, 422);
+        if ($currentPassword !== null) {
+            if (!(new RateLimitModel())->take('profile-verification:' . $id, 10, 900)) {
+                return $this->settings($section, ['limit' => 'Too many attempts. Try again in 15 minutes.'], $email, 429)
+                    ->setHeader('Retry-After', '900');
+            }
+            if (strlen($currentPassword) > 512 || !password_verify($currentPassword, $account['password_hash'])) {
+                return $this->settings($section, ['current_password' => 'The current password is incorrect.'], $email, 422);
+            }
         }
         if ($email === $account['email']) {
             return redirect()->to(site_url('profile'), 303);
         }
 
         $users = new UserModel();
-        if ($email !== null && $users->where('id !=', $id)->byEmail($email) !== null) {
-            return $this->emailUnavailable($email);
-        }
 
         $changes = $email === null ? ['password_hash' => password_hash($value, PASSWORD_ARGON2ID)] : ['email' => $email];
         $changes += [
@@ -103,11 +100,7 @@ class Profile extends BaseController
                 return array_replace($current, $changes);
             });
         } catch (DatabaseException $exception) {
-            if ($email === null || (int) $exception->getCode() !== 1062) {
-                throw $exception;
-            }
-
-            return $this->emailUnavailable($email);
+            throw $exception;
         }
 
         if ($updated === null) {
@@ -117,11 +110,6 @@ class Profile extends BaseController
         AccountSession::start($updated);
 
         return $this->nextPage('profile', $email === null ? 'Password updated.' : 'Email address updated.');
-    }
-
-    private function emailUnavailable(string $email): ResponseInterface
-    {
-        return $this->settings('email', ['email' => 'This email address is already used by another account.'], $email, 422);
     }
 
     private function settings(?string $section = null, array $errors = [], ?string $email = null, int $status = 200): ResponseInterface
