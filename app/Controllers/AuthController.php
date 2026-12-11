@@ -269,8 +269,53 @@ class AuthController extends BaseController
             return $this->form('login', $values, ['login' => 'Your sign-in changed. Sign in again.'], 409);
         }
 
-        $message = "Your PTMS sign-in code is {$code}.\n\nThe code expires in five minutes.";
-        if (!(new Notifications())->send($account['email'], 'Your PTMS sign-in code', $message)) {
+        $username = htmlspecialchars((string) $account['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $htmlMessage = <<<HTML
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body style="margin:0;padding:24px;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e5e7eb;">
+        <tr>
+            <td style="padding:28px 32px;background:#173b63;color:#ffffff;">
+                <div style="font-size:13px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;">PTMS Security</div>
+                <h1 style="margin:8px 0 0;font-size:24px;line-height:1.25;">Login Verification</h1>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:32px;">
+                <p style="margin:0 0 16px;font-size:16px;">Dear <strong>{$username}</strong>,</p>
+                <p style="margin:0 0 22px;font-size:15px;line-height:1.65;">Please use the One-Time Password (OTP) below to complete your <strong>PTMS</strong> sign-in:</p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td align="center" style="padding:22px;background:#eef5ff;border:1px solid #cbdcf5;border-radius:10px;">
+                            <div style="font-size:34px;font-weight:bold;letter-spacing:10px;line-height:1;color:#173b63;">{$code}</div>
+                        </td>
+                    </tr>
+                </table>
+                <p style="margin:22px 0 8px;font-size:15px;line-height:1.65;">This code will expire in <strong>5 minutes</strong>. Do not share this code with anyone for security reasons.</p>
+                <p style="margin:0;font-size:14px;line-height:1.65;color:#4b5563;">If you did not request this OTP, please report the activity to your system administrator immediately.</p>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:22px 32px;background:#f8fafc;border-top:1px solid #e5e7eb;">
+                <p style="margin:0 0 4px;font-size:14px;">At your service,</p>
+                <p style="margin:0 0 16px;font-size:14px;"><strong>PTMS Administrator</strong></p>
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#6b7280;">
+                    This is a system-generated email. Please do not reply.<br>
+                    Copyright &copy; 2026 PTMS. All rights reserved.
+                </p>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+HTML;
+        $plainMessage = "PTMS Login Verification\n\nDear {$account['username']},\n\nPlease use the One-Time Password (OTP) below to complete your PTMS sign-in:\n\n{$code}\n\nThis code will expire in 5 minutes. Do not share this code with anyone for security reasons.\n\nIf you did not request this OTP, please report the activity to your system administrator immediately.\n\nAt your service,\nPTMS Administrator\n\nThis is a system-generated email. Please do not reply.\n\nCopyright 2026 PTMS. All rights reserved.";
+        if (!(new Notifications())->sendHtml($account['email'], 'PTMS Login Verification', $htmlMessage, $plainMessage)) {
             $users->discardLoginOtp($id, $digest);
 
             return $this->form('login', $values, ['login' => 'PTMS could not send your sign-in code. Try again or contact your administrator.'], 503);
