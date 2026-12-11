@@ -14,7 +14,7 @@ use RuntimeException;
 class DatabaseBackup
 {
     private const TABLES = [
-        'ptms_users' => ['id', 'name', 'first_name', 'last_name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created'],
+        'ptms_users' => ['id', 'name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created'],
         'ptms_projects' => ['id', 'owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
         'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
         'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
@@ -34,7 +34,7 @@ class DatabaseBackup
 
             return $tables;
         });
-        $json = json_encode(['version' => 7, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['version' => 8, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $path = $directory . '/ptms-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
@@ -96,7 +96,7 @@ class DatabaseBackup
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6, 7], true) || !is_array($backup['tables'] ?? null)
+            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6, 7, 8], true) || !is_array($backup['tables'] ?? null)
             || array_keys($backup['tables']) !== array_keys(self::TABLES)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
@@ -118,7 +118,7 @@ class DatabaseBackup
             if ($version < 4 && $table === 'ptms_users') {
                 $fields = array_values(array_diff($fields, ['2FA', 'ip_address', 'ip_created']));
             }
-            if ($version < 7 && $table === 'ptms_users') {
+            if ($version < 8 && $table === 'ptms_users') {
                 $fields = array_values(array_diff($fields, ['first_name', 'last_name']));
             }
             $legacyProject = $version < 3 && $table === 'ptms_projects';
@@ -130,6 +130,9 @@ class DatabaseBackup
                 $legacyTimestamps[] = 'ip_created';
             }
             foreach ($records as $index => $row) {
+                if ($version < 8 && $table === 'ptms_users') {
+                    unset($row['first_name'], $row['last_name']);
+                }
                 if (
                     !is_array($row) || array_keys($row) !== $fields
                     || (!is_int($row['id']) && !is_string($row['id'])) || !ctype_digit((string) $row['id'])
@@ -162,9 +165,6 @@ class DatabaseBackup
                     $tables[$table][$index]['username'] = $username;
                     if ($version < 4) {
                         $tables[$table][$index] += ['2FA' => 1, 'ip_address' => null, 'ip_created' => null];
-                    }
-                    if ($version < 7) {
-                        $tables[$table][$index] += ['first_name' => null, 'last_name' => null];
                     }
                 }
                 if ($legacyProject) {

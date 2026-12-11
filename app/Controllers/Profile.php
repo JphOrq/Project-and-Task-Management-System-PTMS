@@ -115,14 +115,11 @@ class Profile extends BaseController
     private function settings(?string $section = null, array $errors = [], ?string $email = null, int $status = 200): ResponseInterface
     {
         $account = $this->account();
-        $name = preg_split('/\s+/u', trim($account['name']), 2, PREG_SPLIT_NO_EMPTY) ?: [];
 
         return $this->page('profile', [
             'title' => 'Profile',
             'section' => 'profile',
             'account' => $account,
-            'firstName' => $account['first_name'] ?? $name[0] ?? '',
-            'lastName' => $account['last_name'] ?? $name[1] ?? '—',
             'email' => $email ?? $account['email'],
             'emailErrors' => $section === 'email' ? $errors : [],
             'passwordErrors' => $section === 'password' ? $errors : [],

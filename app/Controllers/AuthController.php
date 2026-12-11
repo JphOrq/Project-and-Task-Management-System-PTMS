@@ -49,9 +49,9 @@ class AuthController extends BaseController
 
     public function register(): ResponseInterface
     {
-        $firstName = $this->input('first_name');
-        $lastName = $this->input('last_name');
-        $name = $firstName . ' ' . $lastName;
+        $firstName = trim($this->input('first_name'));
+        $lastName = trim($this->input('last_name'));
+        $name = trim($firstName . ' ' . $lastName);
         $email = mb_strtolower($this->input('email'));
         $password = $this->input('password', false);
         $values = ['first_name' => $firstName, 'last_name' => $lastName, 'email' => $email];
@@ -60,13 +60,11 @@ class AuthController extends BaseController
         }
 
         $errors = $this->validationErrors($values + [
-            'name' => $name,
             'password' => $password,
             'confirmation' => $this->input('confirmation', false),
         ], [
             'first_name' => ['label' => 'First name', 'rules' => 'required|max_length[100]'],
             'last_name' => ['label' => 'Last name', 'rules' => 'required|max_length[100]'],
-            'name' => ['label' => 'Combined name', 'rules' => 'max_length[100]'],
             'email' => 'required|valid_email|max_length[254]',
             'password' => UserModel::PASSWORD_RULE,
             'confirmation' => 'required|matches[password]',
@@ -76,16 +74,14 @@ class AuthController extends BaseController
         }
 
         $users = new UserModel();
-        $base = Username::base($firstName, $lastName);
         $passwordHash = password_hash($password, PASSWORD_ARGON2ID);
+        $base = Username::base($firstName, $lastName);
         while (true) {
             $username = $users->availableUsername($base);
             try {
-                Transaction::run(static function (BaseConnection $database) use ($users, $name, $firstName, $lastName, $username, $email, $passwordHash): void {
+                Transaction::run(static function (BaseConnection $database) use ($users, $name, $username, $email, $passwordHash): void {
                     $id = $users->insert([
                         'name' => $name,
-                        'first_name' => $firstName,
-                        'last_name' => $lastName,
                         'username' => $username,
                         'email' => $email,
                         'password_hash' => $passwordHash,
@@ -100,14 +96,14 @@ class AuthController extends BaseController
                 if ((int) $exception->getCode() !== 1062) {
                     throw $exception;
                 }
-                // Retry only when another registration claimed this username.
-                if ($users->where('username', $username)->first() === null) {
+                if ($users->byUsername($username) === null) {
                     throw $exception;
                 }
+                // Retry with the next available numeric suffix.
             }
         }
 
-        return $this->nextPage('login', "Account created. Your username is {$username}. Sign in with your email.");
+        return $this->nextPage('login', "Account created. Your username is {$username}. Sign in with your username.");
     }
 
     public function login(): ResponseInterface
@@ -116,27 +112,22 @@ class AuthController extends BaseController
             return redirect()->to(site_url('dashboard'))->noCache();
         }
 
-        $email = mb_strtolower($this->input('email'));
+        $username = mb_strtolower(trim($this->input('username')));
         $password = $this->input('password', false);
-        $values = ['email' => $email];
-        if (!$this->allowed('login', 30, $email, 5)) {
+        $values = ['username' => $username];
+        if (!$this->allowed('login', 30, $username, 5)) {
             return $this->limited('login', $values);
         }
 
         $users = new UserModel();
-        $matches = strlen($email) <= 254 && strlen($password) <= 512 ? $users->byEmails($email) : [];
-        $account = null;
-        foreach ($matches as $match) {
-            if (password_verify($password, $match['password_hash'])) {
-                $account = $match;
-                break;
-            }
-        }
+        $account = strlen($username) <= 64 && strlen($password) <= 512
+            ? $users->byUsername($username)
+            : null;
         if ($account === null) {
             password_hash(random_bytes(16), PASSWORD_ARGON2ID);
         }
         if ($account === null || !password_verify($password, $account['password_hash'])) {
-            return $this->form('login', $values, ['login' => 'The email or password is incorrect.'], 422);
+            return $this->form('login', $values, ['login' => 'The username or password is incorrect.'], 422);
         }
 
         if (password_needs_rehash($account['password_hash'], PASSWORD_ARGON2ID)) {
@@ -335,7 +326,7 @@ class AuthController extends BaseController
 
         $account = $login['account'];
         if ($login['needsOtp']) {
-            return $this->sendLoginOtp($account, ['email' => $account['email']]);
+            return $this->sendLoginOtp($account, ['username' => $account['username']]);
         }
 
         session()->remove(self::OTP_SESSION_KEY);

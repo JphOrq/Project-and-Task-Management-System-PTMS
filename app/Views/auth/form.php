@@ -10,13 +10,16 @@
         <?= csrf_field() ?>
         <?php if ($mode === 'register'): ?>
             <div class="form-grid">
-                <label>First Name<input name="first_name" value="<?= esc($values['first_name'] ?? '') ?>" maxlength="100"
+                <label>First name<input name="first_name" value="<?= esc($values['first_name'] ?? '') ?>" maxlength="100"
                         autocomplete="given-name" required></label>
-                <label>Last Name<input name="last_name" value="<?= esc($values['last_name'] ?? '') ?>" maxlength="100"
+                <label>Last name<input name="last_name" value="<?= esc($values['last_name'] ?? '') ?>" maxlength="100"
                         autocomplete="family-name" required></label>
             </div>
         <?php endif ?>
-        <?php if ($mode !== 'reset-password'): ?>
+        <?php if ($mode === 'login'): ?>
+            <label>Username<input name="username" value="<?= esc($values['username'] ?? '') ?>" maxlength="64"
+                    autocomplete="username" required></label>
+        <?php elseif ($mode === 'forgot-password' || $mode === 'register'): ?>
             <label>Email<input name="email" type="email" value="<?= esc($values['email'] ?? '') ?>" maxlength="254"
                     autocomplete="email" required></label>
         <?php else: ?>

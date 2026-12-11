@@ -5,12 +5,8 @@
 <section class="panel form-panel">
     <dl class="details">
         <div>
-            <dt>First name</dt>
-            <dd><?= esc($firstName) ?></dd>
-        </div>
-        <div>
-            <dt>Last name</dt>
-            <dd><?= esc($lastName) ?></dd>
+            <dt>Username</dt>
+            <dd><?= esc($account['username']) ?></dd>
         </div>
     </dl>
 </section>

@@ -9,10 +9,11 @@ class UserModel extends Model
 {
     public const ROLES = ['member' => 'Member', 'admin' => 'Administrator'];
     public const PASSWORD_RULE = 'required|min_length[12]|max_length[128]';
+    public const USERNAME_RULE = 'required|min_length[3]|max_length[64]|regex_match[/\A[a-z0-9]+\z/]';
 
     protected $table = 'ptms_users';
     protected $allowedFields = [
-        'name', 'first_name', 'last_name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
+        'name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
         'ip_address', 'ip_created', 'generated_otp', 'otp_expires',
     ];
     protected $useTimestamps = true;
@@ -25,6 +26,11 @@ class UserModel extends Model
     public function byEmails(string $email): array
     {
         return $this->where('email', $email)->findAll();
+    }
+
+    public function byUsername(string $username): ?array
+    {
+        return $this->where('username', $username)->first();
     }
 
     public function availableUsername(string $base): string
