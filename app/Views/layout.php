@@ -55,23 +55,44 @@
                 <?php else: ?>
                     <span class="topbar-title">Project and Task Management System</span>
                 <?php endif ?>
-                <details class="preferences">
-                    <summary>Appearance</summary>
+                <details class="preferences" id="appearance-menu">
+                    <summary class="preferences-trigger">
+                        <span class="preferences-mark" aria-hidden="true"></span>
+                        Appearance
+                        <span class="preferences-chevron" aria-hidden="true"></span>
+                    </summary>
                     <div class="preferences-panel">
-                        <label>Mode
-                            <select id="theme-mode">
-                                <option value="system">System</option>
-                                <option value="light">Light</option>
-                                <option value="dark">Dark</option>
-                            </select>
-                        </label>
-                        <label>Color
-                            <select id="theme-color">
-                                <option value="indigo">Indigo</option>
-                                <option value="teal">Teal</option>
-                                <option value="amber">Amber</option>
-                            </select>
-                        </label>
+                        <fieldset class="preferences-group">
+                            <legend>Mode</legend>
+                            <div class="preferences-options">
+                                <?php foreach (['system' => 'System', 'light' => 'Light', 'dark' => 'Dark'] as $value => $label): ?>
+                                    <label class="preference-choice">
+                                        <input class="sr-only" type="radio" name="theme-mode" value="<?= esc($value) ?>"<?= $value === 'system' ? ' checked' : '' ?>>
+                                        <span class="preference-card">
+                                            <span class="preference-preview" data-mode="<?= esc($value) ?>" aria-hidden="true"></span>
+                                            <?= esc($label) ?>
+                                        </span>
+                                    </label>
+                                <?php endforeach ?>
+                            </div>
+                        </fieldset>
+                        <fieldset class="preferences-group">
+                            <legend>Accent color</legend>
+                            <div class="preferences-options">
+                                <?php foreach ([
+                                    'indigo' => 'Indigo', 'teal' => 'Teal', 'amber' => 'Amber',
+                                    'blue' => 'Blue', 'rose' => 'Rose', 'violet' => 'Violet',
+                                ] as $value => $label): ?>
+                                    <label class="preference-choice">
+                                        <input class="sr-only" type="radio" name="theme-color" value="<?= esc($value) ?>"<?= $value === 'indigo' ? ' checked' : '' ?>>
+                                        <span class="preference-card">
+                                            <span class="preference-swatch" data-swatch="<?= esc($value) ?>" aria-hidden="true"></span>
+                                            <?= esc($label) ?>
+                                        </span>
+                                    </label>
+                                <?php endforeach ?>
+                            </div>
+                        </fieldset>
                     </div>
                 </details>
             </header>

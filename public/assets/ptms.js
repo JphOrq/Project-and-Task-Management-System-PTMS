@@ -1,6 +1,5 @@
 (() => {
-    const mode = document.querySelector('#theme-mode');
-    const color = document.querySelector('#theme-color');
+    const preferences = document.querySelector('#appearance-menu');
     const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 
     function readPreference(key, fallback) {
@@ -20,24 +19,41 @@
     }
 
     function applyAppearance() {
-        document.documentElement.dataset.scheme = mode.value === 'system'
+        const mode = preferences.querySelector('[name="theme-mode"]:checked').value;
+        const color = preferences.querySelector('[name="theme-color"]:checked').value;
+        document.documentElement.dataset.scheme = mode === 'system'
             ? (systemTheme.matches ? 'dark' : 'light')
-            : mode.value;
-        document.documentElement.dataset.color = color.value;
+            : mode;
+        document.documentElement.dataset.color = color;
     }
 
-    if (mode && color) {
-        const savedMode = readPreference('ptms-mode', 'system');
-        const savedColor = readPreference('ptms-color', 'indigo');
-        mode.value = ['system', 'light', 'dark'].includes(savedMode) ? savedMode : 'system';
-        color.value = ['indigo', 'teal', 'amber'].includes(savedColor) ? savedColor : 'indigo';
-        mode.addEventListener('change', () => {
-            savePreference('ptms-mode', mode.value);
-            applyAppearance();
+    if (preferences) {
+        for (const [group, fallback] of [['mode', 'system'], ['color', 'indigo']]) {
+            const choices = Array.from(preferences.querySelectorAll('[name="theme-' + group + '"]'));
+            const key = 'ptms-' + group;
+            const saved = readPreference(key, fallback);
+            const initial = choices.find((choice) => choice.value === saved)
+                ?? choices.find((choice) => choice.value === fallback);
+            initial.checked = true;
+
+            for (const choice of choices) {
+                choice.addEventListener('change', () => {
+                    savePreference(key, choice.value);
+                    applyAppearance();
+                });
+            }
+        }
+        preferences.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && preferences.open) {
+                event.preventDefault();
+                preferences.open = false;
+                preferences.querySelector('summary').focus();
+            }
         });
-        color.addEventListener('change', () => {
-            savePreference('ptms-color', color.value);
-            applyAppearance();
+        document.addEventListener('click', (event) => {
+            if (preferences.open && !preferences.contains(event.target)) {
+                preferences.open = false;
+            }
         });
         systemTheme.addEventListener('change', applyAppearance);
         applyAppearance();
