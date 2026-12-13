@@ -284,6 +284,13 @@
         });
     }
 
+    const deleteDialog = document.querySelector('#project-delete');
+    if (deleteDialog) {
+        document.querySelector('#open-project-delete').addEventListener('click', () => deleteDialog.showModal());
+        deleteDialog.querySelector('button[type="button"]').addEventListener('click', () => deleteDialog.close());
+        deleteDialog.querySelector('form').addEventListener('submit', () => deleteDialog.close());
+    }
+
     const indicator = document.querySelector('#page-loading');
     document.addEventListener('submit', (event) => {
         const form = event.target;
