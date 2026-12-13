@@ -21,7 +21,8 @@ class AccountSession
         $now = time();
         $account = (new UserModel())->accountRecord($state['id']);
         if (
-            $account === null || (int) $account['session_version'] !== $state['version']
+            $account === null || (int) $account['status'] !== UserModel::ACTIVE
+            || (int) $account['session_version'] !== $state['version']
             || $now - $state['last_seen'] >= self::IDLE_LIMIT || $now - $state['signed_in'] >= self::MAX_AGE
         ) {
             $session->remove(self::KEY);

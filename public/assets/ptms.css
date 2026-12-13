@@ -900,6 +900,34 @@ progress {
     flex-wrap: nowrap;
 }
 
+.account-status {
+    justify-content: flex-start;
+    gap: .4rem;
+}
+
+.account-status-track {
+    display: flex;
+    align-items: center;
+    width: 1.55rem;
+    height: .9rem;
+    padding: .13rem;
+    border-radius: 1rem;
+    background: var(--muted);
+}
+
+.account-status-track::before {
+    content: "";
+    width: .64rem;
+    height: .64rem;
+    border-radius: 50%;
+    background: var(--surface);
+}
+
+.account-status[aria-checked="true"] .account-status-track {
+    justify-content: flex-end;
+    background: var(--success);
+}
+
 .form-panel {
     width: min(100%, 46rem);
 }

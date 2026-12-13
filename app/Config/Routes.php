@@ -53,4 +53,5 @@ $routes->group('admin', ['filter' => 'account:admin'], static function (RouteCol
     $routes->get('users/(:num)/delete', 'Admin::confirmDeleteUser/$1');
     $routes->post('users/(:num)/delete', 'Admin::deleteUser/$1');
     $routes->post('users/(:num)/role', 'Admin::role/$1');
+    $routes->post('users/(:num)/status', 'Admin::status/$1');
 });

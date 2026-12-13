@@ -129,6 +129,9 @@ class AuthController extends BaseController
         if ($account === null || !password_verify($password, $account['password_hash'])) {
             return $this->form('login', $values, ['login' => 'The username or password is incorrect.'], 422);
         }
+        if ((int) $account['status'] !== UserModel::ACTIVE) {
+            return $this->form('login', $values, ['login' => 'Your account is inactive. Contact an administrator.'], 403);
+        }
 
         if (password_needs_rehash($account['password_hash'], PASSWORD_ARGON2ID)) {
             $users->builder()->where('id', $account['id'])->where('password_hash', $account['password_hash'])
@@ -172,9 +175,14 @@ class AuthController extends BaseController
 
     public function resendOtp(): ResponseInterface
     {
-        $pending = session()->get(self::OTP_SESSION_KEY);
-        if (!is_array($pending)) {
+        $pending = $this->pendingOtp();
+        if ($pending === null) {
             return redirect()->to(site_url('login'), 303)->with('error', 'There is no active sign-in verification.');
+        }
+
+        $account = (new UserModel())->accountRecord($pending['id']);
+        if ($account === null || (int) $account['status'] !== UserModel::ACTIVE || (int) $account['session_version'] !== $pending['version']) {
+            return $this->expiredOtp();
         }
 
         $now = time();
@@ -182,11 +190,6 @@ class AuthController extends BaseController
         if ($resendAt > $now) {
             $remaining = $resendAt - $now;
             return $this->otpPage(['otp' => "Please wait {$remaining} seconds before resending the OTP."], 429);
-        }
-
-        $account = (new UserModel())->forLoginUpdate((int) $pending['id']);
-        if ($account === null) {
-            return redirect()->to(site_url('login'), 303)->with('error', 'Your sign-in changed. Sign in again.');
         }
 
         return $this->sendLoginOtp($account, ['username' => $account['username']]);
@@ -443,7 +446,7 @@ HTML;
             $current = $users->forLoginUpdate($id);
             $now = time();
             $day = date('Y-m-d', $now);
-            if ($current === null || (int) $current['session_version'] !== $version) {
+            if ($current === null || (int) $current['status'] !== UserModel::ACTIVE || (int) $current['session_version'] !== $version) {
                 return null;
             }
             $activity = new ActivityModel();

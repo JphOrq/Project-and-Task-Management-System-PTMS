@@ -11,17 +11,23 @@
                 <thead>
                     <tr>
                         <th scope="col">User</th>
+                        <th scope="col">Status</th>
                         <th scope="col">Role and actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($users as $user): ?>
+                        <?php
+                        $isSelf = (int) $user['id'] === (int) $account['id'];
+                        $isActive = (int) $user['status'] === \App\Models\UserModel::ACTIVE;
+                        $userPath = 'admin/users/' . $user['id'];
+                        ?>
                         <tr>
                             <td>
                                 <div class="user-cell">
                                     <span class="avatar" aria-hidden="true">
                                         <?php if ($user['photo_format'] !== null): ?>
-                                            <img src="<?= esc(site_url('admin/users/' . $user['id'] . '/photo')) ?>" alt="" loading="lazy">
+                                            <img src="<?= esc(site_url($userPath . '/photo')) ?>" alt="" loading="lazy">
                                         <?php else: ?>
                                             <?= esc(mb_strtoupper(mb_substr($user['name'], 0, 1))) ?>
                                         <?php endif ?>
@@ -30,10 +36,25 @@
                                 </div>
                             </td>
                             <td>
-                                <?php if ((int) $user['id'] === (int) $account['id']): ?>
+                                <?php if ($isSelf): ?>
+                                    <span class="badge status-active">Active</span>
+                                <?php else: ?>
+                                    <form method="post" action="<?= esc(site_url($userPath . '/status')) ?>">
+                                        <?= csrf_field() ?>
+                                        <button class="button button-small account-status" type="submit" name="status"
+                                            value="<?= $isActive ? \App\Models\UserModel::INACTIVE : \App\Models\UserModel::ACTIVE ?>"
+                                            role="switch" aria-checked="<?= $isActive ? 'true' : 'false' ?>"
+                                            aria-label="Account status for <?= esc($user['name'], 'attr') ?>">
+                                            <span class="account-status-track" aria-hidden="true"></span>
+                                            <?= $isActive ? 'Active' : 'Inactive' ?>
+                                        </button>
+                                    </form>
+                                <?php endif ?>
+                            </td>
+                            <td>
+                                <?php if ($isSelf): ?>
                                     <?= esc(\App\Models\UserModel::ROLES[$user['role']]) ?>
                                 <?php else: ?>
-                                    <?php $userPath = 'admin/users/' . $user['id']; ?>
                                     <div class="actions user-actions">
                                         <form class="inline-form role-form" method="post"
                                             action="<?= esc(site_url($userPath . '/role')) ?>">

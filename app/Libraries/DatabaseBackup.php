@@ -15,7 +15,7 @@ class DatabaseBackup
 {
     private const TABLES = [
         'ptms_users' => [
-            'id', 'name', 'username', 'email', 'password_hash', 'role', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created',
+            'id', 'name', 'username', 'email', 'password_hash', 'role', 'status', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created',
             'profile_photo', 'profile_photo_mime',
         ],
         'ptms_projects' => ['id', 'owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
@@ -33,7 +33,7 @@ class DatabaseBackup
             $tables = [];
             foreach (self::TABLES as $table => $fields) {
                 if ($table === 'ptms_users') {
-                    // Keep the field name used in version 9 backups.
+                    // Keep the photo field name used in existing backups.
                     $fields = array_diff($fields, ['profile_photo_mime']);
                     $fields[] = 'photo_format AS profile_photo_mime';
                 }
@@ -48,7 +48,7 @@ class DatabaseBackup
 
             return $tables;
         });
-        $json = json_encode(['version' => 9, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['version' => 10, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $path = $directory . '/ptms-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
@@ -121,7 +121,7 @@ class DatabaseBackup
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6, 7, 8, 9], true) || !is_array($backup['tables'] ?? null)
+            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], true) || !is_array($backup['tables'] ?? null)
             || array_keys($backup['tables']) !== array_keys(self::TABLES)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
@@ -145,6 +145,9 @@ class DatabaseBackup
             }
             if ($version < 9 && $table === 'ptms_users') {
                 $fields = array_values(array_diff($fields, ['profile_photo', 'profile_photo_mime']));
+            }
+            if ($version < 10 && $table === 'ptms_users') {
+                $fields = array_values(array_diff($fields, ['status']));
             }
             $legacyProject = $version < 3 && $table === 'ptms_projects';
             if ($legacyProject) {
@@ -173,7 +176,8 @@ class DatabaseBackup
                 $valid = match ($table) {
                     'ptms_users' => isset(UserModel::ROLES[$row['role']]) && is_string($row['name']) && is_string($row['password_hash'])
                         && password_get_info($row['password_hash'])['algo'] !== null
-                        && filter_var($row['email'], FILTER_VALIDATE_EMAIL) !== false,
+                        && filter_var($row['email'], FILTER_VALIDATE_EMAIL) !== false
+                        && ($version < 10 || in_array((string) $row['status'], ['0', '1'], true)),
                     'ptms_projects' => isset(ProjectModel::STATUSES[$row['status']]),
                     'ptms_tasks' => isset(TaskModel::STATUSES[$row['status']], TaskModel::PRIORITIES[$row['priority']]),
                     default => true,

@@ -37,7 +37,7 @@ class Admin extends BaseController
         if ($query !== '') {
             $model->groupStart()->like('name', $query)->orLike('email', $query)->groupEnd();
         }
-        $users = $model->select('id, name, email, role, photo_format')->orderBy('name')->orderBy('id')->paginate(15);
+        $users = $model->select('id, name, email, role, status, photo_format')->orderBy('name')->orderBy('id')->paginate(15);
 
         return $this->page('admin/users', compact('users', 'query') + [
             'title' => 'Manage users',
@@ -147,6 +147,34 @@ class Admin extends BaseController
         });
     }
 
+    public function status(int $id): ResponseInterface
+    {
+        $value = $this->input('status', false);
+        if (!in_array($value, ['0', '1'], true)) {
+            return redirect()->to(site_url('admin/users'), 303)->with('error', 'Choose a valid account status.');
+        }
+
+        $status = (int) $value;
+        $action = $status === UserModel::ACTIVE ? 'Activated' : 'Deactivated';
+
+        return $this->changeUser($id, 'User ' . strtolower($action) . '.', static function (
+            UserModel $users, ActivityModel $activity, array $user, int $actorId
+        ) use ($id, $status, $action): bool {
+            if ((int) $user['status'] === $status) {
+                return true;
+            }
+
+            $changes = ['status' => $status] + UserModel::authenticationResetFields((int) $user['session_version']);
+            if (!$users->update($id, $changes)) {
+                return false;
+            }
+
+            $activity->record($actorId, 'account_status_changed', 'account', $id, "{$action} user @{$user['username']}");
+
+            return true;
+        });
+    }
+
     private function changeUser(int $id, string $message, callable $change): ResponseInterface
     {
         $actor = $this->account();
@@ -159,7 +187,10 @@ class Admin extends BaseController
             $users = new UserModel($database);
             $accounts = $users->lockForManagement($actorId, $id);
             $current = $accounts[$actorId] ?? null;
-            if (($current['role'] ?? null) !== 'admin' || (int) $current['session_version'] !== (int) $actor['session_version']) {
+            if (
+                ($current['role'] ?? null) !== 'admin' || (int) $current['status'] !== UserModel::ACTIVE
+                || (int) $current['session_version'] !== (int) $actor['session_version']
+            ) {
                 return null;
             }
 

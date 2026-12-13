@@ -8,19 +8,21 @@ use CodeIgniter\Model;
 class UserModel extends Model
 {
     public const ROLES = ['member' => 'Member', 'admin' => 'Administrator'];
+    public const ACTIVE = 1;
+    public const INACTIVE = 0;
     public const PASSWORD_MIN_LENGTH = 12;
     public const PASSWORD_MAX_LENGTH = 128;
     public const PASSWORD_RULE = 'required|min_length[' . self::PASSWORD_MIN_LENGTH . ']|max_length[' . self::PASSWORD_MAX_LENGTH . ']';
     public const USERNAME_RULE = 'required|min_length[3]|max_length[64]|regex_match[/\A[a-z0-9]+\z/]';
 
     private const ACCOUNT_FIELDS = [
-        'id', 'name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
+        'id', 'name', 'username', 'email', 'password_hash', 'role', 'status', 'session_version', 'reset_hash', 'reset_expires_at',
         'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created', 'generated_otp', 'otp_expires', 'photo_format',
     ];
 
     protected $table = 'ptms_users';
     protected $allowedFields = [
-        'name', 'username', 'email', 'password_hash', 'role', 'session_version', 'reset_hash', 'reset_expires_at',
+        'name', 'username', 'email', 'password_hash', 'role', 'status', 'session_version', 'reset_hash', 'reset_expires_at',
         'ip_address', 'ip_created', 'generated_otp', 'otp_expires',
     ];
     protected $useTimestamps = true;
@@ -40,7 +42,7 @@ class UserModel extends Model
         $table = $this->db->protectIdentifiers($this->table, true);
         // Lock both accounts in the same order when administrators manage each other.
         $accounts = $this->db->query(
-            "SELECT id, name, username, email, role, session_version FROM {$table} WHERE id IN (?, ?) ORDER BY id FOR UPDATE",
+            "SELECT id, name, username, email, role, status, session_version FROM {$table} WHERE id IN (?, ?) ORDER BY id FOR UPDATE",
             [$actorId, $targetId],
         )->getResultArray();
 
@@ -132,7 +134,8 @@ class UserModel extends Model
 
     public function issueLoginOtp(int $id, int $version, string $digest, int $expires): bool
     {
-        return $this->builder()->where('id', $id)->where('session_version', $version)->where('2FA !=', 0)->update([
+        return $this->builder()->where('id', $id)->where('session_version', $version)
+            ->where('status', self::ACTIVE)->where('2FA !=', 0)->update([
             'generated_otp' => $digest,
             'otp_expires' => date('Y-m-d H:i:s', $expires),
             'ip_created' => date('Y-m-d H:i:s'),
@@ -191,7 +194,7 @@ class UserModel extends Model
 
     public function issuePasswordReset(int $id, int $version, string $hash, int $expires): bool
     {
-        return $this->builder()->where('id', $id)->where('session_version', $version)->update([
+        return $this->builder()->where('id', $id)->where('session_version', $version)->where('status', self::ACTIVE)->update([
             'reset_hash' => $hash,
             'reset_expires_at' => date('Y-m-d H:i:s', $expires),
         ]) && $this->db->affectedRows() === 1;
@@ -199,13 +202,14 @@ class UserModel extends Model
 
     public function resetAccount(string $hash): ?array
     {
-        return $this->where('reset_hash', $hash)->where('reset_expires_at >', date('Y-m-d H:i:s'))->first();
+        return $this->where('status', self::ACTIVE)->where('reset_hash', $hash)
+            ->where('reset_expires_at >', date('Y-m-d H:i:s'))->first();
     }
 
     public function consumeReset(int $id, string $hash, string $passwordHash): bool
     {
         $now = date('Y-m-d H:i:s');
-        $this->builder()->where('id', $id)->where('reset_hash', $hash)->where('reset_expires_at >', $now)
+        $this->builder()->where('id', $id)->where('status', self::ACTIVE)->where('reset_hash', $hash)->where('reset_expires_at >', $now)
             ->set('session_version', 'session_version + 1', false)
             ->update([
                 'password_hash' => $passwordHash,
