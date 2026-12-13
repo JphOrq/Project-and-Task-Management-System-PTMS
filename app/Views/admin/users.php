@@ -32,7 +32,12 @@
                                             <?= esc(mb_strtoupper(mb_substr($user['name'], 0, 1))) ?>
                                         <?php endif ?>
                                     </span>
-                                    <div><strong><?= esc($user['name']) ?></strong><small><?= esc($user['email']) ?></small></div>
+                                    <div>
+                                        <strong><?= esc($user['name']) ?></strong>
+                                        <small><?= esc($user['username']) ?>
+                                            <br>
+                                            <?= esc($user['email']) ?></small>
+                                    </div>
                                 </div>
                             </td>
                             <td>

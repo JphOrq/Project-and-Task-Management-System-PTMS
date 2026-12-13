@@ -37,7 +37,7 @@ class Admin extends BaseController
         if ($query !== '') {
             $model->groupStart()->like('name', $query)->orLike('email', $query)->groupEnd();
         }
-        $users = $model->select('id, name, email, role, status, photo_format')->orderBy('name')->orderBy('id')->paginate(15);
+        $users = $model->select('id, name, username, email, role, status, photo_format')->orderBy('name')->orderBy('id')->paginate(15);
 
         return $this->page('admin/users', compact('users', 'query') + [
             'title' => 'Manage users',
