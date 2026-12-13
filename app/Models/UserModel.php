@@ -30,6 +30,39 @@ class UserModel extends Model
         return $this->select(self::ACCOUNT_FIELDS)->find($id);
     }
 
+    public function managementRecord(int $id): ?array
+    {
+        return $this->select('id, name, username, email')->find($id);
+    }
+
+    public function lockForManagement(int $actorId, int $targetId): array
+    {
+        $table = $this->db->protectIdentifiers($this->table, true);
+        // Lock both accounts in the same order when administrators manage each other.
+        $accounts = $this->db->query(
+            "SELECT id, name, username, email, role, session_version FROM {$table} WHERE id IN (?, ?) ORDER BY id FOR UPDATE",
+            [$actorId, $targetId],
+        )->getResultArray();
+
+        return array_column($accounts, null, 'id');
+    }
+
+    public function ownsProjects(int $id): bool
+    {
+        return $this->db->table('ptms_projects')->select('id')->where('owner_id', $id)->get(1)->getRowArray() !== null;
+    }
+
+    public static function authenticationResetFields(int $version): array
+    {
+        return [
+            'session_version' => $version + 1,
+            'reset_hash' => null,
+            'reset_expires_at' => null,
+            'generated_otp' => null,
+            'otp_expires' => null,
+        ];
+    }
+
     public function profilePhoto(int $id): ?array
     {
         return $this->builder()->select('profile_photo, photo_format')->where('id', $id)->get()->getRowArray();
@@ -154,6 +187,14 @@ class UserModel extends Model
         $history = (string) ($account['ip_address'] ?? '');
 
         return $history === '' ? [] : explode(',', $history);
+    }
+
+    public function issuePasswordReset(int $id, int $version, string $hash, int $expires): bool
+    {
+        return $this->builder()->where('id', $id)->where('session_version', $version)->update([
+            'reset_hash' => $hash,
+            'reset_expires_at' => date('Y-m-d H:i:s', $expires),
+        ]) && $this->db->affectedRows() === 1;
     }
 
     public function resetAccount(string $hash): ?array

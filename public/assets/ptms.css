@@ -891,8 +891,12 @@ progress {
     flex-wrap: wrap;
 }
 
+.user-actions,
 .role-form {
     align-items: stretch;
+}
+
+.role-form {
     flex-wrap: nowrap;
 }
 

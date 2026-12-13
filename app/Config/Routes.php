@@ -48,5 +48,9 @@ $routes->group('admin', ['filter' => 'account:admin'], static function (RouteCol
     $routes->get('activity', 'Admin::activity');
     $routes->get('users', 'Admin::users');
     $routes->get('users/(:num)/photo', 'Admin::userPhoto/$1');
+    $routes->get('users/(:num)/edit', 'Admin::editUser/$1');
+    $routes->post('users/(:num)/update', 'Admin::updateUser/$1');
+    $routes->get('users/(:num)/delete', 'Admin::confirmDeleteUser/$1');
+    $routes->post('users/(:num)/delete', 'Admin::deleteUser/$1');
     $routes->post('users/(:num)/role', 'Admin::role/$1');
 });

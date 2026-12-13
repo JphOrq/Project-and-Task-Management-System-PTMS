@@ -40,8 +40,13 @@ class ActivityModel extends Model
                 ->where('actor_id', $accountId)
                 ->whereIn('action', [
                     self::SIGNED_IN, self::VERIFIED_SIGN_IN, self::SIGN_IN_CHALLENGED, self::PASSWORD_RESET,
-                    self::EMAIL_CHANGED, self::PASSWORD_CHANGED,
+                    self::PASSWORD_CHANGED,
                 ])
+            ->groupEnd()
+            ->orGroupStart()
+                ->where('subject_type', 'account')
+                ->where('subject_id', $accountId)
+                ->where('action', self::EMAIL_CHANGED)
             ->groupEnd()
             ->orGroupStart()
                 ->where('actor_id', null)

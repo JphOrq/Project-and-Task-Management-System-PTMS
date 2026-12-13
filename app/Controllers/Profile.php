@@ -126,13 +126,7 @@ class Profile extends BaseController
         $users = new UserModel();
 
         $changes = $email === null ? ['password_hash' => password_hash($value, PASSWORD_ARGON2ID)] : ['email' => $email];
-        $changes += [
-            'session_version' => (int) $account['session_version'] + 1,
-            'reset_hash' => null,
-            'reset_expires_at' => null,
-            'generated_otp' => null,
-            'otp_expires' => null,
-        ];
+        $changes += UserModel::authenticationResetFields((int) $account['session_version']);
         $action = $email === null ? ActivityModel::PASSWORD_CHANGED : ActivityModel::EMAIL_CHANGED;
         $description = $email === null ? 'Changed account password' : 'Changed account email';
         try {

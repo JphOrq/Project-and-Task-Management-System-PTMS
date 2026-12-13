@@ -231,7 +231,10 @@ class AuthController extends BaseController
         $id = (int) $account['id'];
         $token = bin2hex(random_bytes(32));
         $hash = hash('sha256', $token);
-        $users->update($id, ['reset_hash' => $hash, 'reset_expires_at' => date('Y-m-d H:i:s', time() + 1800)]);
+        $message = 'If that email is registered, you’ll receive password reset instructions.';
+        if (!$users->issuePasswordReset($id, (int) $account['session_version'], $hash, time() + 1800)) {
+            return $this->nextPage('forgot-password', $message);
+        }
         $url = rtrim(config('App')->baseURL, '/') . '/reset-password#token=' . $token;
         $username = htmlspecialchars((string) $account['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $htmlMessage = <<<HTML
@@ -291,7 +294,7 @@ HTML;
             $users->invalidateReset($id, $hash);
         }
 
-        return $this->nextPage('forgot-password', 'If that email is registered, you’ll receive password reset instructions.');
+        return $this->nextPage('forgot-password', $message);
     }
 
     public function reset(): ResponseInterface

@@ -11,7 +11,7 @@
                 <thead>
                     <tr>
                         <th scope="col">User</th>
-                        <th scope="col">Role</th>
+                        <th scope="col">Role and actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -33,20 +33,27 @@
                                 <?php if ((int) $user['id'] === (int) $account['id']): ?>
                                     <?= esc(\App\Models\UserModel::ROLES[$user['role']]) ?>
                                 <?php else: ?>
-                                    <form class="inline-form role-form" method="post"
-                                        action="<?= esc(site_url('admin/users/' . $user['id'] . '/role')) ?>">
-                                        <?= csrf_field() ?>
-                                        <label><span class="sr-only">Role for <?= esc($user['name']) ?></span>
-                                            <select name="role">
-                                                <?php foreach (\App\Models\UserModel::ROLES as $value => $label): ?>
-                                                    <option value="<?= esc($value) ?>" <?= $value === $user['role'] ? ' selected' : '' ?>>
-                                                        <?= esc($label) ?>
-                                                    </option>
-                                                <?php endforeach ?>
-                                            </select>
-                                        </label>
-                                        <button class="button button-small" type="submit">Save role</button>
-                                    </form>
+                                    <?php $userPath = 'admin/users/' . $user['id']; ?>
+                                    <div class="actions user-actions">
+                                        <form class="inline-form role-form" method="post"
+                                            action="<?= esc(site_url($userPath . '/role')) ?>">
+                                            <?= csrf_field() ?>
+                                            <label><span class="sr-only">Role for <?= esc($user['name']) ?></span>
+                                                <select name="role">
+                                                    <?php foreach (\App\Models\UserModel::ROLES as $value => $label): ?>
+                                                        <option value="<?= esc($value) ?>" <?= $value === $user['role'] ? ' selected' : '' ?>>
+                                                            <?= esc($label) ?>
+                                                        </option>
+                                                    <?php endforeach ?>
+                                                </select>
+                                            </label>
+                                            <button class="button button-small" type="submit">Save role</button>
+                                        </form>
+                                        <a class="button button-small" href="<?= esc(site_url($userPath . '/edit')) ?>"
+                                            aria-label="Edit <?= esc($user['name']) ?>">Edit</a>
+                                        <a class="button button-small button-danger" href="<?= esc(site_url($userPath . '/delete')) ?>"
+                                            aria-label="Delete <?= esc($user['name']) ?>">Delete</a>
+                                    </div>
                                 <?php endif ?>
                             </td>
                         </tr>
