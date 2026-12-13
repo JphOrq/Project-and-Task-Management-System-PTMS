@@ -6,7 +6,7 @@
         <p class="muted">Use the reset code from your email to choose a new password.</p>
     <?php endif ?>
     <?= view('components/errors', ['errors' => $errors]) ?>
-    <form class="form-stack" method="post" action="<?= esc(site_url($mode)) ?>">
+    <form class="form-stack" method="post" action="<?= esc(site_url($mode)) ?>"<?= $mode === 'register' ? ' data-password-validation' : '' ?>>
         <?= csrf_field() ?>
         <?php if ($mode === 'register'): ?>
             <div class="form-grid">
@@ -34,6 +34,8 @@
         <?php if ($mode === 'login'): ?>
             <label>Password<input name="password" type="password" maxlength="128" autocomplete="current-password"
                     required></label>
+        <?php elseif ($mode === 'register'): ?>
+            <?= view('components/password_fields', ['changingPassword' => false]) ?>
         <?php elseif ($mode !== 'forgot-password'): ?>
             <label>Password <span class="muted">At least 12 characters</span><input name="password" type="password"
                     minlength="12" maxlength="128" autocomplete="new-password" required></label>

@@ -106,13 +106,13 @@
         }
     }
 
-    const profilePasswordForm = document.querySelector('#profile-password-form');
-    if (profilePasswordForm) {
-        const currentPassword = profilePasswordForm.elements.namedItem('current_password');
-        const password = profilePasswordForm.elements.namedItem('password');
-        const confirmation = profilePasswordForm.elements.namedItem('confirmation');
-        const requirements = profilePasswordForm.querySelector('#password-requirements');
-        const feedback = profilePasswordForm.querySelector('#password-match');
+    const passwordForm = document.querySelector('[data-password-validation]');
+    if (passwordForm) {
+        const currentPassword = passwordForm.elements.namedItem('current_password');
+        const password = passwordForm.elements.namedItem('password');
+        const confirmation = passwordForm.elements.namedItem('confirmation');
+        const requirements = passwordForm.querySelector('#password-requirements');
+        const feedback = passwordForm.querySelector('#password-match');
         const minLength = Number(password.dataset.minLength);
         const maxLength = Number(password.dataset.maxLength);
         const fieldChecks = {
@@ -120,7 +120,7 @@
                 const length = [...value].length;
                 return length >= minLength && length <= maxLength;
             },
-            different: (value) => value !== currentPassword.value,
+            different: (value) => value !== currentPassword?.value,
         };
         const rules = Array.from(requirements.querySelectorAll('[data-password-rule]'), (item) => {
             const rule = item.dataset.passwordRule;
@@ -143,7 +143,7 @@
                 ready = ready && met;
             }
 
-            password.setCustomValidity(hasPassword && !ready ? 'Meet the new password requirements.' : '');
+            password.setCustomValidity(hasPassword && !ready ? 'Meet the password requirements.' : '');
             confirmation.disabled = !ready;
             const hasConfirmation = ready && confirmation.value !== '';
             const matches = hasConfirmation && confirmation.value === value;
@@ -164,7 +164,7 @@
         password.addEventListener('blur', () => {
             requirements.hidden = true;
         });
-        for (const input of [currentPassword, password, confirmation]) {
+        for (const input of passwordForm.querySelectorAll('input[type="password"]')) {
             input.addEventListener('input', validatePasswords);
             input.addEventListener('change', validatePasswords);
         }

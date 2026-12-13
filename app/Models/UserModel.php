@@ -13,6 +13,13 @@ class UserModel extends Model
     public const PASSWORD_MIN_LENGTH = 12;
     public const PASSWORD_MAX_LENGTH = 128;
     public const PASSWORD_RULE = 'required|min_length[' . self::PASSWORD_MIN_LENGTH . ']|max_length[' . self::PASSWORD_MAX_LENGTH . ']';
+    public const PASSWORD_PATTERNS = [
+        'Use no spaces or other whitespace.' => '^(?!.*\p{White_Space})',
+        'Include an uppercase letter (A–Z).' => '[A-Z]',
+        'Include a lowercase letter (a–z).' => '[a-z]',
+        'Include a number (0–9).' => '[0-9]',
+        'Include a symbol such as !, @, or #.' => '[\p{P}\p{S}]',
+    ];
     public const USERNAME_RULE = 'required|min_length[3]|max_length[64]|regex_match[/\A[a-z0-9]+\z/]';
 
     private const ACCOUNT_FIELDS = [
@@ -26,6 +33,18 @@ class UserModel extends Model
         'ip_address', 'ip_created', 'generated_otp', 'otp_expires',
     ];
     protected $useTimestamps = true;
+
+    public static function passwordRequirementErrors(string $password): array
+    {
+        $errors = [];
+        foreach (self::PASSWORD_PATTERNS as $message => $pattern) {
+            if (preg_match('/' . $pattern . '/us', $password) !== 1) {
+                $errors[] = $message;
+            }
+        }
+
+        return $errors;
+    }
 
     public function accountRecord(int $id): ?array
     {

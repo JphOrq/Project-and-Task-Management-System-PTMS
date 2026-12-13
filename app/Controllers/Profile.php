@@ -15,13 +15,6 @@ use CodeIgniter\HTTP\ResponseInterface;
 class Profile extends BaseController
 {
     private const CURRENT_PASSWORD = ['label' => 'Current password', 'rules' => 'required|max_length[512]'];
-    private const PASSWORD_PATTERNS = [
-        'Use no spaces or other whitespace.' => '^(?!.*\p{White_Space})',
-        'Include an uppercase letter (A–Z).' => '[A-Z]',
-        'Include a lowercase letter (a–z).' => '[a-z]',
-        'Include a number (0–9).' => '[0-9]',
-        'Include a symbol such as !, @, or #.' => '[\p{P}\p{S}]',
-    ];
 
     public function index(): ResponseInterface
     {
@@ -89,11 +82,7 @@ class Profile extends BaseController
             'confirmation' => ['label' => 'Confirm new password', 'rules' => 'required|matches[password]'],
         ]);
         if (!isset($errors['password'])) {
-            foreach (self::PASSWORD_PATTERNS as $message => $pattern) {
-                if (preg_match('/' . $pattern . '/us', $password) !== 1) {
-                    $errors[] = $message;
-                }
-            }
+            $errors = array_merge($errors, UserModel::passwordRequirementErrors($password));
         }
         if ($errors !== []) {
             return $this->settings('password', $errors, null, 422);
@@ -170,7 +159,6 @@ class Profile extends BaseController
             'photoErrors' => $section === 'photo' ? $errors : [],
             'emailErrors' => $section === 'email' ? $errors : [],
             'passwordErrors' => $section === 'password' ? $errors : [],
-            'passwordPatterns' => self::PASSWORD_PATTERNS,
         ], $status);
     }
 }

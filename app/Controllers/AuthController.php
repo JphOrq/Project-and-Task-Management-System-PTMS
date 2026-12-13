@@ -69,6 +69,9 @@ class AuthController extends BaseController
             'password' => UserModel::PASSWORD_RULE,
             'confirmation' => 'required|matches[password]',
         ]);
+        if (!isset($errors['password'])) {
+            $errors = array_merge($errors, UserModel::passwordRequirementErrors($password));
+        }
         if ($errors !== []) {
             return $this->form('register', $values, $errors, 422);
         }
