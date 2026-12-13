@@ -9,11 +9,14 @@
     <form class="form-stack" method="post" action="<?= esc(site_url($mode)) ?>"<?= $mode === 'register' ? ' data-password-validation' : '' ?>>
         <?= csrf_field() ?>
         <?php if ($mode === 'register'): ?>
-            <div class="form-grid">
-                <label>First name<input name="first_name" value="<?= esc($values['first_name'] ?? '') ?>" maxlength="100"
-                        autocomplete="given-name" required></label>
-                <label>Last name<input name="last_name" value="<?= esc($values['last_name'] ?? '') ?>" maxlength="100"
-                        autocomplete="family-name" required></label>
+            <div>
+                <div class="form-grid">
+                    <label>First name(s)<input name="first_name" value="<?= esc($values['first_name'] ?? '') ?>" maxlength="100"
+                            autocomplete="given-name" required></label>
+                    <label>Last name<input name="last_name" value="<?= esc($values['last_name'] ?? '') ?>" maxlength="100"
+                            autocomplete="family-name" aria-describedby="last-name-hint" required></label>
+                </div>
+                <small class="muted" id="last-name-hint">Include any suffix, such as Jr. or III, in Last name.</small>
             </div>
         <?php endif ?>
         <?php if ($mode === 'login'): ?>

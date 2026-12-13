@@ -60,11 +60,13 @@ class AuthController extends BaseController
         }
 
         $errors = $this->validationErrors($values + [
+            'name' => $name,
             'password' => $password,
             'confirmation' => $this->input('confirmation', false),
         ], [
-            'first_name' => ['label' => 'First name', 'rules' => 'required|max_length[100]'],
+            'first_name' => ['label' => 'First name(s)', 'rules' => 'required|max_length[100]'],
             'last_name' => ['label' => 'Last name', 'rules' => 'required|max_length[100]'],
+            'name' => ['label' => 'Full name', 'rules' => 'max_length[100]'],
             'email' => 'required|valid_email|max_length[254]',
             'password' => UserModel::PASSWORD_RULE,
             'confirmation' => 'required|matches[password]',

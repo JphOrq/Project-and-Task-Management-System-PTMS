@@ -8,9 +8,17 @@ class Username
 
     public static function base(string $firstName, string $lastName): string
     {
-        $first = self::normalize($firstName);
         $last = self::normalize($lastName);
-        $name = $last === '' ? $first : substr($first, 0, 1) . $last;
+        if ($last === '') {
+            $name = self::normalize($firstName);
+        } else {
+            $parts = preg_split('/\p{White_Space}+/u', $firstName, -1, PREG_SPLIT_NO_EMPTY) ?: [$firstName];
+            $initials = '';
+            foreach ($parts as $part) {
+                $initials .= substr(self::normalize($part), 0, 1);
+            }
+            $name = $initials . $last;
+        }
 
         // Reserve room for a numeric suffix when a name is already in use.
         return substr($name === '' ? 'user' : $name, 0, self::MAX_LENGTH - 10);

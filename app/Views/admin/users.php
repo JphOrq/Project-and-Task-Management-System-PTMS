@@ -13,6 +13,7 @@
                         <th scope="col">User</th>
                         <th scope="col">Status</th>
                         <th scope="col">Role and actions</th>
+                        <th scope="col">Account Created</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -81,6 +82,9 @@
                                             aria-label="Delete <?= esc($user['name']) ?>">Delete</a>
                                     </div>
                                 <?php endif ?>
+                            </td>
+                            <td>
+                                <?= esc($user['created_at']) ?>
                             </td>
                         </tr>
                     <?php endforeach ?>
