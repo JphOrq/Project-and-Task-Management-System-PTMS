@@ -1085,7 +1085,7 @@ textarea {
     border-color: var(--danger);
 }
 
-#open-project-delete {
+.button-danger[aria-haspopup="dialog"] {
     place-self: start;
 }
 
@@ -1123,7 +1123,7 @@ textarea {
     margin: .5rem 0;
 }
 
-#project-delete-warning {
+.delete-dialog-warning {
     color: var(--muted);
     font-size: .94rem;
 }

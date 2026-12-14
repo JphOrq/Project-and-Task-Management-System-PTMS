@@ -284,9 +284,9 @@
         });
     }
 
-    const deleteDialog = document.querySelector('#project-delete');
-    if (deleteDialog) {
-        document.querySelector('#open-project-delete').addEventListener('click', () => deleteDialog.showModal());
+    for (const deleteDialog of document.querySelectorAll('.delete-dialog')) {
+        const trigger = document.getElementById('open-' + deleteDialog.id);
+        trigger.addEventListener('click', () => deleteDialog.showModal());
         deleteDialog.querySelector('button[type="button"]').addEventListener('click', () => deleteDialog.close());
         deleteDialog.querySelector('form').addEventListener('submit', () => deleteDialog.close());
     }

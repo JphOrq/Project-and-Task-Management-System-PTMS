@@ -52,23 +52,10 @@
     <?= $pager->links() ?>
 </section>
 <?php if ($canManage): ?>
-        <button type="button" class="button button-danger" id="open-project-delete" aria-haspopup="dialog"
-            aria-controls="project-delete">Delete project</button>
-        <dialog id="project-delete" class="delete-dialog" aria-labelledby="project-delete-title"
-            aria-describedby="project-delete-question project-delete-warning">
-            <svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z" />
-                <path d="M12 9v4m0 4h.01" />
-            </svg>
-            <h2 id="project-delete-title">Delete project?</h2>
-            <p id="project-delete-question">Are you sure you want to delete <strong>“<?= esc($project['title']) ?>”</strong>?
-        </p>
-        <p id="project-delete-warning">You’ll lose access to all tasks in this project. You can’t undo this action.</p>
-        <form method="post" action="<?= esc(site_url('projects/' . $project['id'] . '/delete')) ?>">
-            <?= csrf_field() ?>
-            <button type="button" class="button" autofocus>Cancel</button>
-            <button type="submit" class="button">Delete project</button>
-            </form>
-    </dialog>
+    <?= view('components/delete_dialog', [
+        'itemType' => 'project',
+        'itemTitle' => $project['title'],
+        'deletePath' => 'projects/' . $project['id'] . '/delete',
+        'warning' => 'You’ll lose access to all tasks in this project. You can’t undo this action.',
+    ]) ?>
 <?php endif ?>

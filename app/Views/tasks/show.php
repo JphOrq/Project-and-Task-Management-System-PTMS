@@ -47,8 +47,10 @@
     </form>
 </section>
 <?php if ($canEdit): ?>
-    <form method="post" action="<?= esc(site_url('tasks/' . $task['id'] . '/delete')) ?>" data-confirm="Delete this task?">
-        <?= csrf_field() ?>
-        <button type="submit" class="button button-danger">Delete task</button>
-    </form>
+    <?= view('components/delete_dialog', [
+        'itemType' => 'task',
+        'itemTitle' => $task['title'],
+        'deletePath' => 'tasks/' . $task['id'] . '/delete',
+        'warning' => 'This task will be permanently deleted. You can’t undo this action.',
+    ]) ?>
 <?php endif ?>
