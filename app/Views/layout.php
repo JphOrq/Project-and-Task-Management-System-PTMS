@@ -112,9 +112,10 @@
                     JphOrq
                     <a class="footer-github" href="https://jphorq.github.io/Portfolio-Homepage/contact.html" target="_blank" rel="noopener noreferrer"
                         aria-label="JphOrq on GitHub (opens in a new tab)">
-                        <img class="footer-github-light" src="<?= esc(base_url('assets/img/github-mark.png')) ?>" alt="" width="24"
+                        <img class="footer-github-light" src="<?= esc(base_url('assets/img/whiteumbrella_dark_Badge.png')) ?>" alt="" width="24"
                             height="24">
-                        <img class="footer-github-dark" src="<?= esc(base_url('assets/img/GitHub.png')) ?>" alt="" width="24"
+                        <img class="footer-github-dark" src="<?= esc(base_url('assets/img/whiteumbrella_light_Emblem.png')) ?>" alt=""
+                            width="24"
                             height="24">
                     </a>
                 </p>
