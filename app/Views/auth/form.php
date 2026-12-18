@@ -1,5 +1,28 @@
 <section class="auth-panel panel">
     <h1><?= esc($title) ?></h1>
+    <?php if (session()->getFlashdata('rejectedAuthForm') === $mode): ?>
+        <?php
+        [$warningTitle, $retryMessage] = match ($mode) {
+            'login' => ['Login not submitted', 'We’ve refreshed the form so you can sign in again.'],
+            'register' => ['Registration not submitted', 'Please enter your details again to create your account.'],
+            'forgot-password' => ['Reset request not submitted', 'Please enter your username and email again to request a reset code.'],
+        };
+        ?>
+        <dialog class="auth-token-dialog" aria-labelledby="auth-token-title" aria-describedby="auth-token-message">
+            <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2 3.5 5.5V11c0 5.2 3.3 8.8 8.5 11 5.2-2.2 8.5-5.8 8.5-11V5.5L12 2Z" />
+                <path d="M12 7.5v5M12 16h.01" />
+            </svg>
+            <h2 id="auth-token-title"><?= esc($warningTitle) ?></h2>
+            <p id="auth-token-message">The security token was missing, expired, or invalid. <?= esc($retryMessage) ?></p>
+            <button type="button" class="button button-primary" autofocus>Try again</button>
+        </dialog>
+        <noscript>
+            <p class="notice notice-error" role="alert"><?= esc($warningTitle) ?>. The security token was missing,
+                expired, or invalid. <?= esc($retryMessage) ?></p>
+        </noscript>
+    <?php endif ?>
     <?php if ($mode === 'forgot-password'): ?>
         <p class="muted">Enter your username and account email to request a password reset code.</p>
     <?php elseif ($mode === 'reset-password'): ?>

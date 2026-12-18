@@ -1089,6 +1089,7 @@ textarea {
     place-self: start;
 }
 
+.auth-token-dialog,
 .delete-dialog {
     width: min(28rem, 92vw);
     margin: auto;
@@ -1101,6 +1102,7 @@ textarea {
     overflow-wrap: anywhere;
 }
 
+.auth-token-dialog::backdrop,
 .delete-dialog::backdrop {
     background: rgb(10 16 32 / 58%);
     backdrop-filter: blur(4px);
@@ -1114,11 +1116,36 @@ textarea {
     color: var(--danger);
 }
 
+.auth-token-dialog h2,
 .delete-dialog h2 {
     margin: 1rem 0 .5rem;
     font-size: 1.4rem;
 }
 
+.auth-token-dialog {
+    width: min(25rem, 92vw);
+    text-align: center;
+}
+
+.auth-token-dialog svg {
+    display: block;
+    margin: 0 auto;
+    padding: .7rem;
+    border-radius: 50%;
+    background: var(--warning-bg);
+    color: var(--warning);
+}
+
+.auth-token-dialog p {
+    margin: 0 0 1.4rem;
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+.auth-token-dialog .button {
+    width: 100%;
+    min-height: 2.8rem;
+}
 .delete-dialog p {
     margin: .5rem 0;
 }

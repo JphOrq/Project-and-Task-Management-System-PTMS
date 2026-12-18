@@ -284,6 +284,15 @@
         });
     }
 
+    const tokenDialog = document.querySelector('.auth-token-dialog');
+    if (tokenDialog) {
+        tokenDialog.querySelector('button').addEventListener('click', () => tokenDialog.close());
+        tokenDialog.addEventListener('close', () => {
+            document.querySelector('.auth-panel form input:not([type="hidden"])')?.focus();
+        });
+        tokenDialog.showModal();
+    }
+
     for (const deleteDialog of document.querySelectorAll('.delete-dialog')) {
         const trigger = document.getElementById('open-' + deleteDialog.id);
         trigger.addEventListener('click', () => deleteDialog.showModal());
