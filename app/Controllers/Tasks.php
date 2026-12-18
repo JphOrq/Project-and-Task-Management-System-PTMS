@@ -146,7 +146,8 @@ class Tasks extends BaseController
 
         $values['due_date'] = $values['due_date'] === '' ? null : $values['due_date'];
         $values['assignee_id'] = $assignee === null ? null : (int) $assignee['id'];
-        $actor = (int) $this->account()['id'];
+        $account = $this->account();
+        $actor = (int) $account['id'];
         $id = Transaction::run(static function () use ($project, $values, $existing, $actor): int|false|null {
             $model = new TaskModel();
             if ($existing === null) {
@@ -183,8 +184,13 @@ class Tasks extends BaseController
             $assignee !== null && $values['assignee_id'] !== $actor
             && $values['assignee_id'] !== (int) ($existing['assignee_id'] ?? 0)
         ) {
-            $url = site_url('tasks/' . $id);
-            $sent = (new Notifications())->send($assignee['email'], 'You have a new PTMS task', "{$values['title']}\n\n{$url}");
+            $sent = (new Notifications())->sendTaskAssignment(
+                $assignee['email'],
+                $assignee['name'],
+                $account['name'],
+                $project['title'],
+                $values + ['id' => $id],
+            );
             $notice .= $sent ? ' Assignment email sent.' : ' Assignment email could not be sent.';
         }
         if ($values['status'] === 'done' && ($existing['status'] ?? '') !== 'done') {
