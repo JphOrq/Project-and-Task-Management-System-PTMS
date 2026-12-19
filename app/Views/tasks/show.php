@@ -33,6 +33,7 @@
     <?php if ($task['description'] !== ''): ?>
         <p class="description"><?= esc($task['description']) ?></p>
     <?php endif ?>
+    <?= view('components/documents', ['documents' => $documents ?? []]) ?>
     <form class="inline-form" method="post" action="<?= esc(site_url('tasks/' . $task['id'] . '/status')) ?>">
         <?= csrf_field() ?>
         <label>Change status
@@ -51,6 +52,6 @@
         'itemType' => 'task',
         'itemTitle' => $task['title'],
         'deletePath' => 'tasks/' . $task['id'] . '/delete',
-        'warning' => 'This task will be permanently deleted. You can’t undo this action.',
+        'warning' => 'This task and its attachments will be permanently deleted. You can’t undo this action.',
     ]) ?>
 <?php endif ?>

@@ -10,6 +10,7 @@ use CodeIgniter\Database\BaseConnection;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
+use Throwable;
 
 class DatabaseBackup
 {
@@ -21,6 +22,7 @@ class DatabaseBackup
         'ptms_projects' => ['id', 'owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
         'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
         'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
+        'ptms_documents' => ['id', 'project_id', 'task_id', 'original_name', 'stored_name', 'size_bytes'],
     ];
 
     public function create(): string
@@ -48,15 +50,22 @@ class DatabaseBackup
 
             return $tables;
         });
-        $json = json_encode(['version' => 10, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['version' => 11, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $path = $directory . '/ptms-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
+        $copies = [];
         try {
+            $this->copyDocuments($tables['ptms_documents'], $path . '.files', false, $copies);
             if (file_put_contents($temporary, $json, LOCK_EX) !== strlen($json) || !rename($temporary, $path)) {
                 throw new RuntimeException('Unable to write the PTMS backup.');
             }
         } finally {
+            if (!is_file($path)) {
+                foreach ($copies as $copy) {
+                    unlink($copy);
+                }
+            }
             if (is_file($temporary)) {
                 unlink($temporary);
             }
@@ -81,7 +90,54 @@ class DatabaseBackup
         $backup = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
         $tables = $this->validate($backup);
 
-        Transaction::run(static function (BaseConnection $database) use ($tables): void {
+        $copies = [];
+        try {
+            $this->copyDocuments($tables['ptms_documents'], $path . '.files', true, $copies);
+            $previous = $this->restoreTables($tables);
+        } catch (Throwable $error) {
+            foreach ($copies as $copy) {
+                unlink($copy);
+            }
+            throw $error;
+        }
+        foreach (array_diff($previous, array_column($tables['ptms_documents'], 'stored_name')) as $name) {
+            SupportingDocuments::remove($name);
+        }
+    }
+
+    // Keep large binaries beside the JSON so backups don't load every file into memory.
+    private function copyDocuments(array $documents, string $directory, bool $restore, array &$copies): void
+    {
+        foreach ($documents as $document) {
+            $live = SupportingDocuments::path($document['stored_name']);
+            $backup = $directory . '/' . $document['stored_name'];
+            [$source, $target] = $restore ? [$backup, $live] : [$live, $backup];
+            if (is_link($directory) || is_link($source) || !is_file($source) || filesize($source) !== (int) $document['size_bytes']) {
+                throw new RuntimeException('Supporting document unavailable.');
+            }
+            if (file_exists($target) || is_link($target)) {
+                if ($restore && !is_link($target) && is_file($target) && hash_file('sha256', $source) === hash_file('sha256', $target)) {
+                    continue;
+                }
+                throw new RuntimeException('Conflicting supporting document.');
+            }
+            if (!is_dir(dirname($target)) && !mkdir(dirname($target), 0700, true)) {
+                throw new RuntimeException('Unable to create document directory.');
+            }
+            if (!copy($source, $target)) {
+                throw new RuntimeException('Unable to copy a supporting document.');
+            }
+            $copies[] = $target;
+            if (filesize($target) !== (int) $document['size_bytes']) {
+                throw new RuntimeException('Incomplete supporting document copy.');
+            }
+        }
+    }
+
+    private function restoreTables(array $tables): array
+    {
+        return Transaction::run(static function (BaseConnection $database) use ($tables): array {
+            $previous = $database->table('ptms_documents')->select('stored_name')->get()->getResultArray();
             foreach (array_reverse(array_keys(self::TABLES)) as $table) {
                 if (!$database->table($table)->emptyTable()) {
                     throw new RuntimeException('Unable to clear a PTMS table during restoration.');
@@ -115,20 +171,27 @@ class DatabaseBackup
                 }
             }
             (new ActivityModel())->record(null, 'backup_restored', 'system', null, 'Restored the PTMS database');
+
+            return array_column($previous, 'stored_name');
         });
     }
 
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || !in_array($backup['version'] ?? null, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], true) || !is_array($backup['tables'] ?? null)
-            || array_keys($backup['tables']) !== array_keys(self::TABLES)
+            !is_array($backup) || !in_array($backup['version'] ?? null, range(1, 11), true) || !is_array($backup['tables'] ?? null)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
         }
 
         $version = $backup['version'];
         $tables = $backup['tables'];
+        if ($version < 11) {
+            $tables['ptms_documents'] = [];
+        }
+        if (array_keys($tables) !== array_keys(self::TABLES)) {
+            throw new RuntimeException('Unsupported PTMS backup tables.');
+        }
         $usernames = [];
         $utc = new DateTimeZone('UTC');
         $applicationTimezone = new DateTimeZone(date_default_timezone_get());
@@ -180,6 +243,10 @@ class DatabaseBackup
                         && ($version < 10 || in_array((string) $row['status'], ['0', '1'], true)),
                     'ptms_projects' => isset(ProjectModel::STATUSES[$row['status']]),
                     'ptms_tasks' => isset(TaskModel::STATUSES[$row['status']], TaskModel::PRIORITIES[$row['priority']]),
+                    'ptms_documents' => is_string($row['stored_name']) && is_string($row['original_name'])
+                        && preg_match('/\A[\pL\pM\pN.() _-]+\z/u', $row['original_name'])
+                        && in_array(pathinfo($row['original_name'], PATHINFO_EXTENSION), SupportingDocuments::EXTENSIONS, true)
+                        && (int) $row['size_bytes'] > 0 && (int) $row['size_bytes'] <= SupportingDocuments::MAX_BYTES,
                     default => true,
                 };
                 if (!$valid) {

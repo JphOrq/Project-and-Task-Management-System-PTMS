@@ -982,6 +982,61 @@ progress {
     gap: .85rem;
 }
 
+.document-upload {
+    min-width: 0;
+}
+
+.document-upload>label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+}
+
+.document-upload>label span {
+    font-size: .82rem;
+    font-weight: 400;
+}
+
+.document-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .65rem 1rem;
+    margin: .35rem 0;
+    padding: .85rem;
+    border: 1px dashed var(--accent-text);
+    border-radius: .65rem;
+    background: var(--soft);
+}
+
+.document-picker .button {
+    gap: .45rem;
+    color: var(--accent-text);
+}
+
+.document-picker input:focus-visible+label {
+    outline: 3px solid var(--accent-text);
+    outline-offset: 3px;
+}
+
+#document-status {
+    font-size: .85rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+#document-status.document-error {
+    color: var(--danger);
+}
+
+.document-list li {
+    font-size: .9rem;
+    overflow-wrap: anywhere;
+}
+
+.document-list small {
+    display: block;
+}
 .filters {
     margin-bottom: .95rem;
 }

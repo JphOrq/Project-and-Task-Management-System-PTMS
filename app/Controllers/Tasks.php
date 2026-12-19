@@ -3,8 +3,10 @@
 namespace App\Controllers;
 
 use App\Libraries\Notifications;
+use App\Libraries\SupportingDocuments;
 use App\Libraries\Transaction;
 use App\Models\ActivityModel;
+use App\Models\DocumentModel;
 use App\Models\ProjectModel;
 use App\Models\TaskModel;
 use App\Models\UserModel;
@@ -44,7 +46,11 @@ class Tasks extends BaseController
         $task = $this->findTask($id);
         $canEdit = $this->canEdit($task);
 
-        return $this->page('tasks/show', compact('task', 'canEdit') + ['title' => $task['title'], 'section' => 'tasks']);
+        return $this->page('tasks/show', compact('task', 'canEdit') + [
+            'title' => $task['title'],
+            'section' => 'tasks',
+            'documents' => (new DocumentModel())->forItem((int) $task['project_id'], $id),
+        ]);
     }
 
     public function new(int $projectId): ResponseInterface
@@ -114,7 +120,7 @@ class Tasks extends BaseController
     {
         $task = $this->editableTask($id);
         $actor = (int) $this->account()['id'];
-        Transaction::run(static function () use ($id, $task, $actor): bool {
+        (new DocumentModel())->deleteWithFiles((int) $task['project_id'], $id, static function () use ($id, $task, $actor): bool {
             if (!(new TaskModel())->delete($id)) {
                 return false;
             }
@@ -133,6 +139,10 @@ class Tasks extends BaseController
             $values[$field] = $this->input($field);
         }
         $errors = $this->validationErrors($values, self::RULES);
+        $files = $existing === null ? SupportingDocuments::fromRequest($this->request) : [];
+        if (($error = SupportingDocuments::validate($files)) !== null) {
+            $errors['documents'] = $error;
+        }
         $assignee = null;
         if ($values['assignee_id'] !== '' && !isset($errors['assignee_id'])) {
             $assignee = (new UserModel())->find((int) $values['assignee_id']);
@@ -148,7 +158,7 @@ class Tasks extends BaseController
         $values['assignee_id'] = $assignee === null ? null : (int) $assignee['id'];
         $account = $this->account();
         $actor = (int) $account['id'];
-        $id = Transaction::run(static function () use ($project, $values, $existing, $actor): int|false|null {
+        $id = (new DocumentModel())->saveWithFiles($files, static function () use ($project, $values, $existing, $actor): int|false|null {
             $model = new TaskModel();
             if ($existing === null) {
                 $projectId = (int) $project['id'];
@@ -173,8 +183,11 @@ class Tasks extends BaseController
             (new ActivityModel())->record($actor, $action, 'task', (int) $id, $description . $values['title']);
 
             return (int) $id;
-        });
+        }, (int) $project['id']);
 
+        if ($id === false) {
+            return $this->form($project, $values, ['documents' => 'Could not save the files. Please select them again and retry.'], 500);
+        }
         if ($id === null) {
             return $this->completedProject((int) $project['id']);
         }

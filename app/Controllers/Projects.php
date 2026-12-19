@@ -2,8 +2,9 @@
 
 namespace App\Controllers;
 
-use App\Libraries\Transaction;
+use App\Libraries\SupportingDocuments;
 use App\Models\ActivityModel;
+use App\Models\DocumentModel;
 use App\Models\ProjectModel;
 use App\Models\TaskModel;
 use App\Models\UserModel;
@@ -48,6 +49,7 @@ class Projects extends BaseController
 
         return $this->page('projects/show', compact('project', 'tasks', 'query', 'status', 'canManage') + [
             'title' => $project['title'],
+            'documents' => (new DocumentModel())->forItem($id),
             'section' => 'projects',
             'pager' => $model->pager->only(['q', 'status']),
         ]);
@@ -81,7 +83,7 @@ class Projects extends BaseController
     {
         $project = $this->findManageableProject($id);
         $actor = (int) $this->account()['id'];
-        Transaction::run(static function () use ($id, $project, $actor): bool {
+        (new DocumentModel())->deleteWithFiles($id, null, static function () use ($id, $project, $actor): bool {
             if (!(new ProjectModel())->delete($id)) {
                 return false;
             }
@@ -106,6 +108,10 @@ class Projects extends BaseController
             $values[$field] = $this->input($field);
         }
         $errors = $this->validationErrors($values, $rules);
+        $files = $existing === null ? SupportingDocuments::fromRequest($this->request) : [];
+        if (($error = SupportingDocuments::validate($files)) !== null) {
+            $errors['documents'] = $error;
+        }
         if (isset($values['assignee_id']) && $values['assignee_id'] !== '' && !isset($errors['assignee_id'])
             && (new UserModel())->find((int) $values['assignee_id']) === null) {
             $errors['assignee_id'] = 'Choose an existing assignee.';
@@ -119,7 +125,7 @@ class Projects extends BaseController
             $values['assignee_id'] = $values['assignee_id'] === '' ? null : (int) $values['assignee_id'];
         }
         $actor = (int) $account['id'];
-        $id = Transaction::run(static function () use ($values, $existing, $actor): int|false|null {
+        $id = (new DocumentModel())->saveWithFiles($files, static function () use ($values, $existing, $actor): int|false|null {
             $model = new ProjectModel();
             if ($existing === null) {
                 $id = $model->insert($values + ['owner_id' => $actor]);
@@ -145,6 +151,9 @@ class Projects extends BaseController
             return (int) $id;
         });
 
+        if ($id === false) {
+            return $this->form($values, ['documents' => 'Could not save the files. Please select them again and retry.'], 500);
+        }
         if ($id === null) {
             return $this->completedProject((int) $existing['id']);
         }

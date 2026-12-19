@@ -37,6 +37,7 @@
     <?php if ($project['description'] !== ''): ?>
         <p class="description"><?= esc($project['description']) ?></p>
     <?php endif ?>
+    <?= view('components/documents', ['documents' => $documents ?? []]) ?>
 </section>
 <section class="panel">
     <div class="panel-heading">
@@ -56,6 +57,6 @@
         'itemType' => 'project',
         'itemTitle' => $project['title'],
         'deletePath' => 'projects/' . $project['id'] . '/delete',
-        'warning' => 'You’ll lose access to all tasks in this project. You can’t undo this action.',
+        'warning' => 'All project and task attachments will be deleted. You’ll lose access to the tasks. You can’t undo this action.',
     ]) ?>
 <?php endif ?>

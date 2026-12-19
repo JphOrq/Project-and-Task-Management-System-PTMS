@@ -11,12 +11,16 @@ class Backup extends BaseCommand
 {
     protected $group = 'PTMS';
     protected $name = 'ptms:backup';
-    protected $description = 'Write a private backup of PTMS accounts, projects, tasks, and activity.';
+    protected $description = 'Write a private backup of PTMS accounts, projects, tasks, documents, and activity.';
 
     public function run(array $params): int
     {
         try {
-            CLI::write('Backup created at ' . (new DatabaseBackup())->create(), 'green');
+            $path = (new DatabaseBackup())->create();
+            CLI::write('Backup created at ' . $path, 'green');
+            if (is_dir($path . '.files')) {
+                CLI::write('Keep the matching .files folder beside the JSON backup.');
+            }
 
             return EXIT_SUCCESS;
         } catch (Throwable) {

@@ -284,6 +284,68 @@
         });
     }
 
+    const upload = document.querySelector('.document-upload');
+    if (upload && typeof DataTransfer === 'function') {
+        const input = upload.querySelector('input');
+        const list = upload.querySelector('ul');
+        const template = upload.querySelector('template');
+        const status = upload.querySelector('[role="status"]');
+        const extensions = input.accept.split(',');
+        const { maxFiles, maxBytes, maxTotal } = input.dataset;
+        const files = Array.from(input.files);
+
+        function selectionError() {
+            if (files.length > Number(maxFiles)) {
+                return `Select up to ${maxFiles} files.`;
+            }
+            let total = 0;
+            for (const file of files) {
+                if (!extensions.includes(file.name.slice(file.name.lastIndexOf('.')).toLowerCase())) {
+                    return `Choose a supported file type instead of “${file.name}”.`;
+                }
+                if (file.size === 0 || file.size > Number(maxBytes)) {
+                    return `“${file.name}” must be a nonempty file up to ${maxBytes / 1048576} MB.`;
+                }
+                total += file.size;
+            }
+            return total > Number(maxTotal) ? `Files must total ${maxTotal / 1048576} MB or less.` : '';
+        }
+
+        function updateDocuments() {
+            // Keep the native multipart submission in sync across selections and removals.
+            const transfer = new DataTransfer();
+            list.replaceChildren();
+            files.forEach((file, index) => {
+                transfer.items.add(file);
+                const row = template.content.firstElementChild.cloneNode(true);
+                row.querySelector('bdi').textContent = file.name;
+                row.querySelector('small').textContent = Math.ceil(file.size / 1024).toLocaleString() + ' KB';
+                const remove = row.querySelector('button');
+                remove.setAttribute('aria-label', 'Remove ' + file.name);
+                remove.addEventListener('click', () => {
+                    files.splice(index, 1);
+                    updateDocuments();
+                    (list.children[Math.min(index, files.length - 1)]?.querySelector('button') ?? input).focus();
+                });
+                list.append(row);
+            });
+            input.files = transfer.files;
+            const error = selectionError();
+            input.setCustomValidity(error);
+            input.setAttribute('aria-invalid', String(Boolean(error)));
+            status.classList.toggle('document-error', Boolean(error));
+            status.textContent = error || (files.length ? `${files.length} of ${maxFiles} files selected` : '');
+        }
+
+        input.addEventListener('change', () => {
+            files.push(...input.files);
+            updateDocuments();
+        });
+        updateDocuments();
+        input.classList.add('sr-only');
+        upload.querySelector('.button').hidden = false;
+    }
+
     const tokenDialog = document.querySelector('.auth-token-dialog');
     if (tokenDialog) {
         tokenDialog.querySelector('button').addEventListener('click', () => tokenDialog.close());

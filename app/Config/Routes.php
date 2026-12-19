@@ -24,6 +24,7 @@ $routes->group('', ['filter' => 'account'], static function (RouteCollection $ro
     $routes->post('profile/photo', 'Profile::updatePhoto');
     $routes->post('profile/email', 'Profile::updateEmail');
     $routes->post('profile/password', 'Profile::updatePassword');
+    $routes->get('documents/(:num)', 'Documents::download/$1');
     $routes->get('dashboard', 'Home::dashboard');
     $routes->get('projects', 'Projects::index');
     $routes->get('projects/new', 'Projects::new');
