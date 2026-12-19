@@ -9,6 +9,7 @@
                     <th scope="col">Status</th>
                     <th scope="col">Priority</th>
                     <th scope="col">Assignee</th>
+                    <th scope="col">Date created</th>
                     <th scope="col">Due date</th>
                 </tr>
             </thead>
@@ -23,6 +24,7 @@
                         </td>
                         <td><?= esc(\App\Models\TaskModel::PRIORITIES[$task['priority']]) ?></td>
                         <td><?= esc($task['assignee_name'] ?? 'Unassigned') ?></td>
+                        <td><?= esc(substr($task['created_at'], 0, 10)) ?></td>
                         <td><?= esc($task['due_date'] ?? '—') ?></td>
                     </tr>
                 <?php endforeach ?>

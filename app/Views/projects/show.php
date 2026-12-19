@@ -23,12 +23,17 @@
             </dd>
         </div>
         <div>
-            <dt>Due date</dt>
-            <dd><?= esc($project['due_date'] ?? 'No due date') ?></dd>
-        </div>
-        <div>
             <dt>Assignee</dt>
             <dd><?= esc($project['assignee_name'] ?? 'Unassigned') ?></dd>
+        </div>
+        <div>
+            <dt>Date created</dt>
+            <dd><?= esc(substr($project['created_at'], 0, 10)) ?></dd>
+        </div>
+        <div>
+            <dt>Due date</dt>
+            <dd><?= esc($project['due_date'] ?? 'No due date') ?>
+            </dd>
         </div>
     </dl>
     <?php if ($completed && $canManage): ?>
