@@ -2,15 +2,15 @@
 
 namespace App\Controllers;
 
+use App\Libraries\AccountSession;
 use App\Libraries\Notifications;
 use App\Libraries\SupportingDocuments;
-use App\Libraries\Transaction;
 use App\Models\ActivityModel;
 use App\Models\DocumentModel;
 use App\Models\ProjectModel;
 use App\Models\TaskModel;
+use App\Models\TaskUpdateModel;
 use App\Models\UserModel;
-use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -43,13 +43,44 @@ class Tasks extends BaseController
 
     public function show(int $id): ResponseInterface
     {
-        $task = $this->findTask($id);
-        $canEdit = $this->canEdit($task);
+        return $this->taskPage($this->findTask($id));
+    }
 
-        return $this->page('tasks/show', compact('task', 'canEdit') + [
+    private function taskPage(array $task, array $updateErrors = [], array $draft = [], int $code = 200): ResponseInterface
+    {
+        $id = (int) $task['id'];
+
+        return $this->page('tasks/show', compact('task', 'updateErrors', 'draft') + [
+            'canEdit' => $this->canEdit($task),
             'title' => $task['title'],
             'section' => 'tasks',
             'documents' => (new DocumentModel())->forItem((int) $task['project_id'], $id),
+            'viewerId' => (int) $this->account()['id'],
+        ] + (new TaskUpdateModel())->history($id), $code);
+    }
+
+    public function updates(int $id): ResponseInterface
+    {
+        $account = AccountSession::current(false) ?? throw PageNotFoundException::forPageNotFound();
+        $task = $this->findTask($id, $account);
+
+        return $this->feed($task, (int) $account['id'], max(0, (int) $this->query('after')), max(0, (int) $this->query('before')));
+    }
+
+    private function feed(array $task, int $viewerId, int $after, int $before = 0): ResponseInterface
+    {
+        $page = (new TaskUpdateModel())->history((int) $task['id'], $after, $before);
+        $html = $page['updates'] === [] ? '' : view('tasks/messages', [
+            'updates' => $page['updates'],
+            'viewerId' => $viewerId,
+        ], ['saveData' => false, 'debug' => false]);
+
+        return $this->response->noCache()->setJSON([
+            'html' => $html,
+            'hasOlder' => $page['hasOlder'],
+            'hasNewer' => $page['hasNewer'],
+            'status' => $task['status'],
+            'label' => TaskModel::STATUSES[$task['status']],
         ]);
     }
 
@@ -88,32 +119,75 @@ class Tasks extends BaseController
     {
         $task = $this->findTask($id);
         $status = $this->input('status');
-        if (!isset(TaskModel::STATUSES[$status])) {
-            return redirect()->to(site_url('tasks/' . $id), 303)->with('error', 'Choose a valid task status.');
+        $message = $this->input('message');
+        $files = SupportingDocuments::fromRequest($this->request);
+        $errors = [];
+        if ($status !== '' && !isset(TaskModel::STATUSES[$status])) {
+            $errors['status'] = 'Choose a valid task status.';
         }
+        if (mb_strlen($message) > 2000) {
+            $errors['message'] = 'Keep your message to 2,000 characters or fewer.';
+        }
+        if (($error = SupportingDocuments::validate($files)) !== null) {
+            $errors['documents'] = $error;
+        }
+        if ($errors !== []) {
+            return $this->updateError($task, $errors);
+        }
+        $files = array_filter($files, static fn($file) => $file->getError() !== UPLOAD_ERR_NO_FILE);
         $actor = (int) $this->account()['id'];
         $canEdit = $this->canEdit($task);
-        $result = Transaction::run(static function (BaseConnection $database) use ($id, $canEdit, $actor, $status, $task): ?bool {
+        $projectId = (int) $task['project_id'];
+        $changed = false;
+        $save = static function () use ($id, $projectId, $canEdit, $actor, $status, $message, $files, &$changed): int|false|null {
             $model = new TaskModel();
-            if (!$canEdit) {
-                $model->where('assignee_id', $actor);
+            $current = $model->lockForUpdate($id);
+            if ($current === null || (!$canEdit && (int) $current['assignee_id'] !== $actor)) {
+                throw PageNotFoundException::forPageNotFound();
             }
-            if (!$model->where('status !=', $status)->update($id, ['status' => $status])) {
-                return false;
-            }
-            if ($database->affectedRows() === 0) {
+            $changed = $status !== '' && $status !== $current['status'];
+            if (!$changed && $message === '' && $files === []) {
                 return null;
             }
-            (new ActivityModel())->record($actor, 'task_status', 'task', $id, 'Changed status for ' . $task['title']);
+            if ($changed && !$model->update($id, ['status' => $status])) {
+                return false;
+            }
+            (new ActivityModel())->record(
+                $actor,
+                $changed ? 'task_status' : 'task_update',
+                'task',
+                $id,
+                ($changed ? 'Changed status for ' : 'Posted an update on ') . $current['title']
+            );
 
-            return true;
-        });
-        if ($result && $status === 'done') {
+            return (new TaskUpdateModel())->record($projectId, $id, $actor, $message, $changed ? $status : null);
+        };
+        $result = (new DocumentModel())->saveWithFiles($files, $save, $projectId, $id);
+        if ($result === false) {
+            return $this->updateError($task, ['documents' => 'Could not save your files. Please try again.'], 500);
+        }
+        if ($result === null) {
+            return $this->updateError($task, ['message' => 'Write a message, attach a file, or choose a different status.']);
+        }
+        if ($changed && $status === 'done') {
             $this->notifyCompletion($task, $actor);
         }
-        $this->findTask($id);
+        if ($this->request->isAJAX()) {
+            return $this->feed($this->findTask($id), $actor, max(0, (int) $this->input('after')))
+                ->setHeader('X-CSRF-TOKEN', csrf_hash());
+        }
 
-        return $this->nextPage('tasks/' . $id, $result ? 'Task status updated.' : 'Task status is already set.');
+        return $this->nextPage('tasks/' . $id . '#task-updates', 'Update posted.');
+    }
+
+    private function updateError(array $task, array $errors, int $code = 422): ResponseInterface
+    {
+        if ($this->request->isAJAX()) {
+            return $this->response->noCache()->setStatusCode($code)
+                ->setHeader('X-CSRF-TOKEN', csrf_hash())->setJSON(['error' => implode(' ', $errors)]);
+        }
+
+        return $this->taskPage($task, $errors, ['message' => $this->input('message'), 'status' => $this->input('status')], $code);
     }
 
     public function delete(int $id): ResponseInterface
@@ -139,6 +213,17 @@ class Tasks extends BaseController
             $values[$field] = $this->input($field);
         }
         $errors = $this->validationErrors($values, self::RULES);
+        $opening = $existing === null ? $this->input('opening_message') : '';
+        $keepStatus = $existing !== null && $values['status'] === $this->input('original_status');
+        if (mb_strlen($opening) > 2000) {
+            $errors['opening_message'] = 'Keep your opening message to 2,000 characters or fewer.';
+        }
+        if ($existing !== null) {
+            $existing['current_status'] = $existing['status'];
+            if ($keepStatus) {
+                $values['status'] = $existing['status'];
+            }
+        }
         $files = SupportingDocuments::fromRequest($this->request);
         if (($error = SupportingDocuments::validate($files)) !== null) {
             $errors['documents'] = $error;
@@ -151,17 +236,19 @@ class Tasks extends BaseController
             }
         }
         if ($errors !== []) {
-            return $this->form($project, $values + ($existing ?? []), $errors, 422);
+            return $this->form($project, $values + ($existing ?? ['opening_message' => $opening]), $errors, 422);
         }
 
         $values['due_date'] = $values['due_date'] === '' ? null : $values['due_date'];
         $values['assignee_id'] = $assignee === null ? null : (int) $assignee['id'];
         $account = $this->account();
         $actor = (int) $account['id'];
-        $id = (new DocumentModel())->saveWithFiles($files, static function () use ($project, $values, $existing, $actor): int|false|null {
+        $completed = false;
+        $save = static function () use ($project, $values, $existing, $actor, $opening, $keepStatus, &$completed): int|false|null {
             $model = new TaskModel();
+            $projectId = (int) $project['id'];
+            $changed = false;
             if ($existing === null) {
-                $projectId = (int) $project['id'];
                 $status = (new ProjectModel())->statusForUpdate($projectId) ?? throw PageNotFoundException::forPageNotFound();
                 if ($status === ProjectModel::COMPLETED) {
                     return null;
@@ -171,6 +258,12 @@ class Tasks extends BaseController
                 $description = 'Created task ';
             } else {
                 $id = (int) $existing['id'];
+                $current = $model->lockForUpdate($id) ?? throw PageNotFoundException::forPageNotFound();
+                // A metadata edit must not undo an update posted while the form was open.
+                if ($keepStatus) {
+                    $values['status'] = $current['status'];
+                }
+                $changed = $current['status'] !== $values['status'];
                 if (!$model->update($id, $values)) {
                     return false;
                 }
@@ -180,13 +273,21 @@ class Tasks extends BaseController
             if ($id === false) {
                 return false;
             }
+            $completed = ($existing === null || $changed) && $values['status'] === 'done';
+            if ($changed || $opening !== '') {
+                $update = (new TaskUpdateModel())->record($projectId, (int) $id, $actor, $opening, $values['status']);
+                if ($update === false) {
+                    return false;
+                }
+            }
             (new ActivityModel())->record($actor, $action, 'task', (int) $id, $description . $values['title']);
 
             return (int) $id;
-        }, (int) $project['id']);
+        };
+        $id = (new DocumentModel())->saveWithFiles($files, $save, (int) $project['id']);
 
         if ($id === false) {
-            return $this->form($project, $values + ($existing ?? []), ['documents' => 'Could not save the files. Please try again.'], 500);
+            return $this->form($project, $values + ($existing ?? ['opening_message' => $opening]), ['documents' => 'Could not save the files. Please try again.'], 500);
         }
         if ($id === null) {
             return $this->completedProject((int) $project['id']);
@@ -206,7 +307,7 @@ class Tasks extends BaseController
             );
             $notice .= $sent ? ' Assignment email sent.' : ' Assignment email could not be sent.';
         }
-        if ($values['status'] === 'done' && ($existing['status'] ?? '') !== 'done') {
+        if ($completed) {
             $this->notifyCompletion($values + ['id' => $id, 'owner_id' => $project['owner_id']], $actor);
         }
 
@@ -225,9 +326,9 @@ class Tasks extends BaseController
         }
     }
 
-    private function findTask(int $id): array
+    private function findTask(int $id, ?array $account = null): array
     {
-        return (new TaskModel())->withContext()->visibleTo($this->account())->where('ptms_tasks.id', $id)->first()
+        return (new TaskModel())->withContext()->visibleTo($account ?? $this->account())->where('ptms_tasks.id', $id)->first()
             ?? throw PageNotFoundException::forPageNotFound();
     }
 
@@ -259,11 +360,16 @@ class Tasks extends BaseController
     private function form(array $project, array $task, array $errors = [], int $status = 200): ResponseInterface
     {
         $assignees = (new UserModel())->assigneeOptions();
+        $conversation = isset($task['id']) ? (new TaskUpdateModel())->history((int) $task['id']) + [
+            'viewerId' => (int) $this->account()['id'],
+            'updateErrors' => [],
+            'draft' => [],
+        ] : [];
 
         return $this->page('tasks/form', compact('project', 'task', 'errors', 'assignees') + [
             'title' => isset($task['id']) ? 'Edit task' : 'New task',
             'documents' => isset($task['id']) ? (new DocumentModel())->forItem((int) $project['id'], (int) $task['id']) : [],
             'section' => 'tasks',
-        ], $status);
+        ] + $conversation, $status);
     }
 }

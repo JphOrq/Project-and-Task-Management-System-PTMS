@@ -13,7 +13,7 @@
     <dl class="details">
         <div>
             <dt>Status</dt>
-            <dd><span
+            <dd><span data-task-status
                     class="badge status-<?= esc($task['status']) ?>"><?= esc(\App\Models\TaskModel::STATUSES[$task['status']]) ?></span>
             </dd>
         </div>
@@ -34,24 +34,13 @@
         <p class="description"><?= esc($task['description']) ?></p>
     <?php endif ?>
     <?= view('components/documents', ['documents' => $documents ?? []]) ?>
-    <form class="inline-form" method="post" action="<?= esc(site_url('tasks/' . $task['id'] . '/status')) ?>">
-        <?= csrf_field() ?>
-        <label>Change status
-            <select name="status" required>
-                <?php foreach (\App\Models\TaskModel::STATUSES as $value => $label): ?>
-                    <option value="<?= esc($value) ?>" <?= $value === $task['status'] ? ' selected' : '' ?>><?= esc($label) ?>
-                    </option>
-                <?php endforeach ?>
-            </select>
-        </label>
-        <button type="submit" class="button button-primary">Update status</button>
-    </form>
 </section>
+<?= view('tasks/updates', compact('task', 'updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft')) ?>
 <?php if ($canEdit): ?>
     <?= view('components/delete_dialog', [
         'itemType' => 'task',
         'itemTitle' => $task['title'],
         'deletePath' => 'tasks/' . $task['id'] . '/delete',
-        'warning' => 'This task and its attachments will be permanently deleted. You can’t undo this action.',
+        'warning' => 'This task, its conversation and all attachments will be permanently deleted. You can’t undo this action.',
     ]) ?>
 <?php endif ?>

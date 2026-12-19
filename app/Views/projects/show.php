@@ -57,6 +57,6 @@
         'itemType' => 'project',
         'itemTitle' => $project['title'],
         'deletePath' => 'projects/' . $project['id'] . '/delete',
-        'warning' => 'All project and task attachments will be deleted. You’ll lose access to the tasks. You can’t undo this action.',
+        'warning' => 'All task conversations and attachments will be deleted. You’ll lose access to the tasks. You can’t undo this action.',
     ]) ?>
 <?php endif ?>

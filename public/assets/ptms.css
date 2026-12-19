@@ -1019,13 +1019,13 @@ progress {
     outline-offset: 3px;
 }
 
-#document-status {
+.document-status {
     font-size: .85rem;
     color: var(--muted);
     overflow-wrap: anywhere;
 }
 
-#document-status.document-error {
+.document-status.document-error {
     color: var(--danger);
 }
 
@@ -1036,6 +1036,176 @@ progress {
 
 .document-list small {
     display: block;
+}
+.form-panel+.task-updates {
+    width: min(100%, 46rem);
+}
+
+.update-status,
+.task-message header {
+    display: flex;
+    align-items: center;
+    gap: .35rem .6rem;
+    flex-wrap: wrap;
+}
+
+.task-updates [data-older] {
+    display: flex;
+    margin: 0 auto .8rem;
+}
+
+.task-messages {
+    overflow-anchor: none;
+    display: flex;
+    flex-direction: column;
+    gap: .85rem;
+    max-height: min(33rem, 55vh);
+    overflow-y: auto;
+    padding: clamp(.65rem, 2vw, 1.15rem);
+    border: 1px solid var(--border);
+    border-radius: .7rem;
+    background: var(--bg);
+}
+
+.updates-empty {
+    padding: 1rem 0;
+    color: var(--muted);
+    text-align: center;
+    font-size: .9rem;
+}
+
+.updates-empty svg {
+    display: block;
+    margin: 0 auto .55rem;
+    color: var(--accent-text);
+}
+
+.updates-empty strong {
+    display: block;
+    margin-bottom: .25rem;
+    font-size: 1rem;
+    color: var(--text);
+}
+
+.task-message {
+    align-self: flex-start;
+    flex-shrink: 0;
+    max-width: min(85%, 40rem);
+    padding: .75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: .2rem .95rem .95rem;
+    background: var(--surface);
+    font-size: .95rem;
+    overflow-wrap: anywhere;
+}
+
+.task-message-own {
+    align-self: flex-end;
+    border-radius: .95rem .2rem .95rem .95rem;
+    background: var(--soft);
+}
+
+.task-message header {
+    justify-content: space-between;
+    font-size: .85rem;
+    color: var(--accent-text);
+}
+
+.task-message time {
+    color: var(--muted);
+    font-size: .76rem;
+}
+
+.task-message p {
+    white-space: pre-wrap;
+}
+
+.message-files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.task-message>*+*,
+.message-files li+li {
+    margin-top: .45rem;
+}
+
+.message-files a {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .5rem .65rem;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    background: var(--surface);
+    font-size: .85rem;
+    text-decoration: none;
+}
+
+.message-files a:hover {
+    border-color: var(--accent-text);
+}
+
+.message-files svg,
+.message-files small {
+    flex: none;
+}
+
+.message-files small {
+    margin-left: auto;
+}
+
+.update-composer {
+    margin-top: .9rem;
+}
+
+.update-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .65rem;
+    margin-top: .75rem;
+}
+
+.update-controls .document-upload {
+    flex: 1 1 20rem;
+}
+
+.update-controls .document-picker {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    gap: .45rem .75rem;
+}
+
+.update-controls .document-picker small {
+    flex: 1 1 12rem;
+    font-size: .76rem;
+}
+
+.update-controls .actions {
+    align-items: flex-start;
+    margin-left: auto;
+}
+
+.update-controls select {
+    min-height: 2.55rem;
+}
+
+@media (max-width: 36rem) {
+    .task-message {
+        max-width: 94%;
+        padding: .65rem .75rem;
+    }
+
+    .update-controls .actions {
+        width: 100%;
+    }
+
+    .update-controls .actions label {
+        flex: 1 1 11rem;
+    }
 }
 .filters {
     margin-bottom: .95rem;

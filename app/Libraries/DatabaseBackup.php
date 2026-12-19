@@ -14,6 +14,8 @@ use Throwable;
 
 class DatabaseBackup
 {
+    private const VERSION = 12;
+
     private const TABLES = [
         'ptms_users' => [
             'id', 'name', 'username', 'email', 'password_hash', 'role', 'status', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created',
@@ -22,7 +24,8 @@ class DatabaseBackup
         'ptms_projects' => ['id', 'owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
         'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
         'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
-        'ptms_documents' => ['id', 'project_id', 'task_id', 'original_name', 'stored_name', 'size_bytes'],
+        'ptms_task_updates' => ['id', 'project_id', 'task_id', 'author_id', 'message', 'status', 'created_at'],
+        'ptms_documents' => ['id', 'project_id', 'task_id', 'original_name', 'stored_name', 'size_bytes', 'task_update_id'],
     ];
 
     public function create(): string
@@ -50,7 +53,7 @@ class DatabaseBackup
 
             return $tables;
         });
-        $json = json_encode(['version' => 11, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $json = json_encode(['version' => self::VERSION, 'created_at' => date(DATE_ATOM), 'tables' => $tables], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $path = $directory . '/ptms-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.json';
         $temporary = $path . '.tmp';
 
@@ -179,7 +182,7 @@ class DatabaseBackup
     private function validate(mixed $backup): array
     {
         if (
-            !is_array($backup) || !in_array($backup['version'] ?? null, range(1, 11), true) || !is_array($backup['tables'] ?? null)
+            !is_array($backup) || !in_array($backup['version'] ?? null, range(1, self::VERSION), true) || !is_array($backup['tables'] ?? null)
         ) {
             throw new RuntimeException('Unsupported PTMS backup format.');
         }
@@ -189,10 +192,17 @@ class DatabaseBackup
         if ($version < 11) {
             $tables['ptms_documents'] = [];
         }
+        if ($version < 12 && array_key_last($tables) === 'ptms_documents') {
+            // Preserve insertion order so parent updates are restored before their documents.
+            $documents = array_pop($tables);
+            $tables['ptms_task_updates'] = [];
+            $tables['ptms_documents'] = $documents;
+        }
         if (array_keys($tables) !== array_keys(self::TABLES)) {
             throw new RuntimeException('Unsupported PTMS backup tables.');
         }
         $usernames = [];
+        $updates = [];
         $utc = new DateTimeZone('UTC');
         $applicationTimezone = new DateTimeZone(date_default_timezone_get());
         foreach (self::TABLES as $table => $fields) {
@@ -221,6 +231,10 @@ class DatabaseBackup
                 $legacyTimestamps[] = 'ip_created';
             }
             foreach ($records as $index => $row) {
+                if ($version < 12 && $table === 'ptms_documents' && is_array($row)) {
+                    $row['task_update_id'] = null;
+                    $tables[$table][$index] = $row;
+                }
                 if ($version < 8 && $table === 'ptms_users') {
                     unset($row['first_name'], $row['last_name']);
                     unset($tables[$table][$index]['first_name'], $tables[$table][$index]['last_name']);
@@ -243,7 +257,13 @@ class DatabaseBackup
                         && ($version < 10 || in_array((string) $row['status'], ['0', '1'], true)),
                     'ptms_projects' => isset(ProjectModel::STATUSES[$row['status']]),
                     'ptms_tasks' => isset(TaskModel::STATUSES[$row['status']], TaskModel::PRIORITIES[$row['priority']]),
+                    'ptms_task_updates' => is_string($row['message']) && mb_strlen($row['message']) <= 2000
+                        && ($row['status'] === null || isset(TaskModel::STATUSES[$row['status']]))
+                        && ctype_digit((string) $row['project_id']) && ctype_digit((string) $row['task_id'])
+                        && ($row['author_id'] === null || ctype_digit((string) $row['author_id'])),
                     'ptms_documents' => is_string($row['stored_name']) && is_string($row['original_name'])
+                        && ($row['task_update_id'] === null || ($updates[$row['task_update_id']] ?? null)
+                            === [(string) $row['project_id'], (string) $row['task_id']])
                         && preg_match('/\A[\pL\pM\pN.() _-]+\z/u', $row['original_name'])
                         && in_array(pathinfo($row['original_name'], PATHINFO_EXTENSION), SupportingDocuments::EXTENSIONS, true)
                         && (int) $row['size_bytes'] > 0 && (int) $row['size_bytes'] <= SupportingDocuments::MAX_BYTES,
@@ -251,6 +271,9 @@ class DatabaseBackup
                 };
                 if (!$valid) {
                     throw new RuntimeException('Invalid PTMS backup record.');
+                }
+                if ($table === 'ptms_task_updates') {
+                    $updates[$row['id']] = [(string) $row['project_id'], (string) $row['task_id']];
                 }
                 if ($table === 'ptms_users') {
                     $username = $version === 1 ? Username::available(Username::fromFullName($row['name']), $usernames) : $row['username'];

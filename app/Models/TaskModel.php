@@ -13,6 +13,13 @@ class TaskModel extends Model
     protected $allowedFields = ['project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date'];
     protected $useTimestamps = true;
 
+    public function lockForUpdate(int $id): ?array
+    {
+        $table = $this->db->protectIdentifiers($this->table, true);
+
+        return $this->db->query("SELECT * FROM {$table} WHERE id = ? FOR UPDATE", [$id])->getRowArray();
+    }
+
     public function withContext(): self
     {
         return $this->select('ptms_tasks.*, ptms_projects.title AS project_title, ptms_projects.owner_id, ptms_users.name AS assignee_name')

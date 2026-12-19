@@ -10,7 +10,7 @@ class AccountSession
     private const MAX_AGE = 43200;
     private const KEY = 'ptms_account';
 
-    public static function current(): ?array
+    public static function current(bool $touch = true): ?array
     {
         $session = session();
         $state = $session->get(self::KEY);
@@ -31,8 +31,10 @@ class AccountSession
             return null;
         }
 
-        $state['last_seen'] = $now;
-        $session->set(self::KEY, $state);
+        if ($touch) {
+            $state['last_seen'] = $now;
+            $session->set(self::KEY, $state);
+        }
 
         return $account;
     }

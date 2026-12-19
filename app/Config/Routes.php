@@ -37,6 +37,7 @@ $routes->group('', ['filter' => 'account'], static function (RouteCollection $ro
     $routes->post('projects/(:num)/tasks', 'Tasks::create/$1');
     $routes->get('tasks', 'Tasks::index');
     $routes->get('tasks/(:num)', 'Tasks::show/$1');
+    $routes->get('tasks/(:num)/updates', 'Tasks::updates/$1');
     $routes->get('tasks/(:num)/edit', 'Tasks::edit/$1');
     $routes->post('tasks/(:num)/update', 'Tasks::update/$1');
     $routes->post('tasks/(:num)/status', 'Tasks::status/$1');

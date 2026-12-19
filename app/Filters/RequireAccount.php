@@ -11,8 +11,13 @@ class RequireAccount implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
-        $account = AccountSession::current();
+        // Background reads must not keep an unattended session signed in.
+        $polling = $request->is('get') && $request->isAJAX();
+        $account = AccountSession::current(!$polling);
         if ($account === null) {
+            if ($request->isAJAX()) {
+                return service('response')->noCache()->setStatusCode(401)->setJSON(['error' => 'Sign in again to continue.']);
+            }
             return redirect()->to(site_url('login'))->with('error', 'Sign in to continue.');
         }
         if ($arguments !== null && !in_array($account['role'], $arguments, true)) {

@@ -72,13 +72,17 @@
 
     const backToTop = document.querySelector('#back-to-top');
     if (backToTop) {
+        const composer = document.querySelector('[data-update-form]');
         const scrollRoot = document.scrollingElement ?? document.documentElement;
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const updateBackToTop = () => {
             const scrollRange = scrollRoot.scrollHeight - scrollRoot.clientHeight;
             const scrollTop = scrollRoot.scrollTop;
             const progress = scrollRange > 0 ? Math.max(0, Math.min(100, scrollTop / scrollRange * 100)) : 0;
-            backToTop.hidden = scrollRange <= 0 || scrollTop < 250;
+            const bounds = composer?.getBoundingClientRect();
+            const coversComposer = bounds && bounds.right > window.innerWidth - 72
+                && bounds.top < window.innerHeight && bounds.bottom > window.innerHeight - 72;
+            backToTop.hidden = scrollRange <= 0 || scrollTop < 250 || Boolean(coversComposer);
             backToTop.style.setProperty('--scroll-progress', `${Math.round(progress)}%`);
         };
 
@@ -284,8 +288,10 @@
         });
     }
 
-    const upload = document.querySelector('.document-upload');
-    if (upload && typeof DataTransfer === 'function') {
+    for (const upload of document.querySelectorAll('.document-upload')) {
+        if (typeof DataTransfer !== 'function') {
+            break;
+        }
         const input = upload.querySelector('input');
         const list = upload.querySelector('ul');
         const template = upload.querySelector('template');
@@ -339,6 +345,10 @@
 
         input.addEventListener('change', () => {
             files.push(...input.files);
+            updateDocuments();
+        });
+        input.form.addEventListener('reset', () => {
+            files.length = 0;
             updateDocuments();
         });
         updateDocuments();

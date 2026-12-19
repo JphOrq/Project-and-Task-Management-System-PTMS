@@ -9,13 +9,16 @@
     <form class="form-stack" method="post" enctype="multipart/form-data"
         action="<?= esc(site_url($editing ? 'tasks/' . $task['id'] . '/update' : 'projects/' . $project['id'] . '/tasks')) ?>">
         <?= csrf_field() ?>
+        <?php if ($editing): ?>
+            <input type="hidden" name="original_status" value="<?= esc($task['current_status'] ?? $task['status']) ?>">
+        <?php endif ?>
         <label>Task name<input name="title" maxlength="150" value="<?= esc($task['title'] ?? '') ?>" required></label>
         <label>Description<textarea name="description" maxlength="4000"
                 rows="5"><?= esc($task['description'] ?? '') ?></textarea></label>
         <div class="form-grid">
             <?php foreach (['status' => ['Status', \App\Models\TaskModel::STATUSES], 'priority' => ['Priority', \App\Models\TaskModel::PRIORITIES]] as $name => [$label, $options]): ?>
                 <label><?= esc($label) ?>
-                    <select name="<?= esc($name) ?>" required>
+                        <select name="<?= esc($name) ?>" <?= $editing && $name === 'status' ? ' data-edit-status' : '' ?> required>
                         <?php foreach ($options as $value => $text): ?>
                             <option value="<?= esc($value) ?>" <?= $value === $task[$name] ? ' selected' : '' ?>><?= esc($text) ?>
                             </option>
@@ -33,6 +36,12 @@
             </label>
             <label>Due date<input name="due_date" type="date" value="<?= esc($task['due_date'] ?? '') ?>"></label>
         </div>
+        <?php if (!$editing): ?>
+            <label>Opening message (optional)
+                <textarea name="opening_message" rows="3" maxlength="2000"
+                    placeholder="Start the conversation about this task…"><?= esc($task['opening_message'] ?? '') ?></textarea>
+            </label>
+        <?php endif ?>
         <?= view('components/document_upload', ['errors' => $errors, 'documents' => $documents]) ?>
         <div class="actions">
             <button class="button button-primary"
@@ -42,3 +51,6 @@
         </div>
     </form>
 </section>
+<?php if ($editing): ?>
+    <?= view('tasks/updates', compact('task', 'updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft')) ?>
+<?php endif ?>

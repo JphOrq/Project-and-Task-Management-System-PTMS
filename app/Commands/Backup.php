@@ -11,7 +11,7 @@ class Backup extends BaseCommand
 {
     protected $group = 'PTMS';
     protected $name = 'ptms:backup';
-    protected $description = 'Write a private backup of PTMS accounts, projects, tasks, documents, and activity.';
+    protected $description = 'Write a private backup of PTMS accounts, projects, tasks, task updates, documents, and activity.';
 
     public function run(array $params): int
     {

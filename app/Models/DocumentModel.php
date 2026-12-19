@@ -10,20 +10,21 @@ use RuntimeException;
 class DocumentModel extends Model
 {
     protected $table = 'ptms_documents';
-    protected $allowedFields = ['project_id', 'task_id', 'original_name', 'stored_name', 'size_bytes'];
+    protected $allowedFields = ['project_id', 'task_id', 'task_update_id', 'original_name', 'stored_name', 'size_bytes'];
 
     public function forItem(int $projectId, ?int $taskId = null): array
     {
         return $this->select('id, original_name, size_bytes')
-            ->where('project_id', $projectId)->where('task_id', $taskId)
+            ->where('project_id', $projectId)->where('task_id', $taskId)->where('task_update_id', null)
             ->orderBy('id')->findAll();
     }
 
     /**
      * Save a parent and its documents together. For a task, pass its project's ID.
-     * The callback returns the saved ID or null if the project was locked.
+     * For a conversation update, supply both IDs. The callback returns the
+     * newly saved item ID, or null when the operation is a no-op.
      */
-    public function saveWithFiles(array $files, callable $save, ?int $taskProjectId = null): int|false|null
+    public function saveWithFiles(array $files, callable $save, ?int $taskProjectId = null, ?int $updateTaskId = null): int|false|null
     {
         try {
             $stored = SupportingDocuments::store($files);
@@ -34,7 +35,7 @@ class DocumentModel extends Model
 
         $id = null;
         try {
-            $id = Transaction::run(function () use ($save, $stored, $taskProjectId) {
+            $id = Transaction::run(function () use ($save, $stored, $taskProjectId, $updateTaskId) {
                 $id = $save();
                 if ($id === null || $id === false || $stored === []) {
                     return $id;
@@ -42,7 +43,8 @@ class DocumentModel extends Model
 
                 $parent = [
                     'project_id' => $taskProjectId ?? $id,
-                    'task_id' => $taskProjectId === null ? null : $id,
+                    'task_id' => $updateTaskId ?? ($taskProjectId === null ? null : $id),
+                    'task_update_id' => $updateTaskId === null ? null : $id,
                 ];
                 $rows = array_map(static fn(array $file): array => $parent + $file, $stored);
 
