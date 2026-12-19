@@ -9,13 +9,51 @@ use Throwable;
 
 class Notifications
 {
+    // Put the username first so even a short inbox preview identifies the account.
+    private function workSubject(string $username, string $subject): string
+    {
+        return "PTMS [{$username}] - {$subject}";
+    }
+
+    public function sendDueReminder(array $recipient, array $items): bool
+    {
+        $name = $recipient['name'];
+        $username = $recipient['username'];
+        $overdue = count(array_filter($items, static fn(array $item): bool => $item['overdue']));
+        $today = count($items) - $overdue;
+        $summary = [];
+        if ($overdue) {
+            $summary[] = "{$overdue} overdue";
+        }
+        if ($today) {
+            $summary[] = "{$today} due today";
+        }
+        $subject = $this->workSubject($username, 'Deadline reminder: ' . implode(', ', $summary));
+        $html = view('emails/due_reminder', compact('name', 'username', 'items'), ['saveData' => false, 'debug' => false]);
+        $plain = ["Hi {$name},", "Sign in to PTMS as {$username} to review these deadlines.", implode(', ', $summary)];
+        foreach ($items as $item) {
+            $when = $item['overdue'] ? 'Overdue' : 'Due today';
+            $lines = ["{$item['kind']}: {$item['title']}", "{$when} ({$item['dueDate']})", $item['status']];
+            if ($item['project'] !== null) {
+                $lines[] = "Project: {$item['project']}";
+                $lines[] = "Priority: {$item['priority']}";
+            }
+            $lines[] = $item['url'];
+            $plain[] = implode("\n", $lines);
+        }
+        $plain[] = 'This is an automated email from PTMS. Please do not reply.';
+
+        return $this->sendHtml($recipient['email'], $subject, $html, implode("\n\n", $plain));
+    }
+
     public function sendTaskAssignment(
-        string $recipient,
-        string $assigneeName,
+        array $assignee,
         string $assignedBy,
         string $projectTitle,
         array $task,
     ): bool {
+        $assigneeName = $assignee['name'];
+        $username = $assignee['username'];
         $title = $task['title'];
         $priority = TaskModel::PRIORITIES[$task['priority']];
         $status = TaskModel::STATUSES[$task['status']];
@@ -26,6 +64,7 @@ class Notifications
 
         $html = view('emails/task_assignment', [
             'assigneeName' => $assigneeName,
+            'username' => $username,
             'assignedBy' => $assignedBy,
             'projectTitle' => $projectTitle,
             'title' => $title,
@@ -46,13 +85,23 @@ class Notifications
         Due date: {$dueDate}
         Status: {$status}
 
-        View task in PTMS:
+        Sign in to PTMS as {$username} to view the task.
         {$url}
 
         This is an automated email from PTMS. Please do not reply.
         TEXT;
 
-        return $this->sendHtml($recipient, 'You have a new PTMS task', $html, $plain);
+        return $this->sendHtml($assignee['email'], $this->workSubject($username, 'New task assignment'), $html, $plain);
+    }
+
+    public function sendTaskCompletion(array $owner, array $task): bool
+    {
+        $url = site_url('tasks/' . $task['id']);
+        $subject = $this->workSubject($owner['username'], 'Task completed');
+        $message = "Hi {$owner['name']},\n\nThe task \"{$task['title']}\" is complete.\n\n"
+            . "Sign in to PTMS as {$owner['username']} to review it.\n{$url}";
+
+        return $this->send($owner['email'], $subject, $message);
     }
 
     public function send(string $recipient, string $subject, string $message): bool

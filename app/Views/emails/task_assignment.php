@@ -9,7 +9,8 @@
 
 <body style="margin:0;padding:0;background:#f4f7fb;color:#1f2937;font-family:Arial,Helvetica,sans-serif;">
     <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
-        <?= esc($title) ?> &middot; <?= esc($priority) ?> priority &middot; <?= esc($dueDate) ?>
+        For <?= esc($assigneeName) ?> (<?= esc($username) ?>) &middot; <?= esc($title) ?> &middot; <?= esc($priority) ?>
+        priority &middot; <?= esc($dueDate) ?>
     </div>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7fb;">
         <tr>
@@ -28,7 +29,9 @@
                             style="padding:28px 5%;font-size:16px;line-height:1.55;overflow-wrap:anywhere;word-break:break-word;">
                             <p style="margin:0 0 8px;">Hi <strong><?= esc($assigneeName) ?></strong>,</p>
                             <p style="margin:0 0 20px;"><strong><?= esc($assignedBy) ?></strong> assigned you a task in
-                                <strong><?= esc($projectTitle) ?></strong>.</p>
+                                <strong><?= esc($projectTitle) ?></strong>. Sign in to PTMS as
+                                <strong style="color:#173b63;background:#e0edff;border-radius:5px;padding:2px 6px;"><?= esc($username) ?></strong>
+                                to view it.</p>
                             <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
                                 style="table-layout:fixed;background:#eef5ff;border:1px solid #cbdcf5;border-radius:10px;">
                                 <tr>

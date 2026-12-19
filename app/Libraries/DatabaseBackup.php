@@ -14,7 +14,7 @@ use Throwable;
 
 class DatabaseBackup
 {
-    private const VERSION = 12;
+    private const VERSION = 13;
 
     private const TABLES = [
         'ptms_users' => [
@@ -26,6 +26,7 @@ class DatabaseBackup
         'ptms_activity' => ['id', 'actor_id', 'action', 'subject_type', 'subject_id', 'description', 'created_at'],
         'ptms_task_updates' => ['id', 'project_id', 'task_id', 'author_id', 'message', 'status', 'created_at'],
         'ptms_documents' => ['id', 'project_id', 'task_id', 'original_name', 'stored_name', 'size_bytes', 'task_update_id'],
+        'ptms_due_reminders' => ['delivery_key', 'user_id', 'sent_at'],
     ];
 
     public function create(): string
@@ -42,7 +43,8 @@ class DatabaseBackup
                     $fields = array_diff($fields, ['profile_photo_mime']);
                     $fields[] = 'photo_format AS profile_photo_mime';
                 }
-                $tables[$table] = $database->table($table)->select($fields)->orderBy('id')->get()->getResultArray();
+                $key = $table === 'ptms_due_reminders' ? 'delivery_key' : 'id';
+                $tables[$table] = $database->table($table)->select($fields)->orderBy($key)->get()->getResultArray();
             }
             foreach ($tables['ptms_users'] as &$user) {
                 if ($user['profile_photo'] !== null) {
@@ -198,6 +200,9 @@ class DatabaseBackup
             $tables['ptms_task_updates'] = [];
             $tables['ptms_documents'] = $documents;
         }
+        if ($version < 13) {
+            $tables['ptms_due_reminders'] = [];
+        }
         if (array_keys($tables) !== array_keys(self::TABLES)) {
             throw new RuntimeException('Unsupported PTMS backup tables.');
         }
@@ -239,9 +244,10 @@ class DatabaseBackup
                     unset($row['first_name'], $row['last_name']);
                     unset($tables[$table][$index]['first_name'], $tables[$table][$index]['last_name']);
                 }
+                $idField = $table === 'ptms_due_reminders' ? 'user_id' : 'id';
                 if (
                     !is_array($row) || array_keys($row) !== $fields
-                    || (!is_int($row['id']) && !is_string($row['id'])) || !ctype_digit((string) $row['id'])
+                    || (!is_int($row[$idField]) && !is_string($row[$idField])) || !ctype_digit((string) $row[$idField])
                 ) {
                     throw new RuntimeException('Invalid PTMS backup record.');
                 }
@@ -257,6 +263,10 @@ class DatabaseBackup
                         && ($version < 10 || in_array((string) $row['status'], ['0', '1'], true)),
                     'ptms_projects' => isset(ProjectModel::STATUSES[$row['status']]),
                     'ptms_tasks' => isset(TaskModel::STATUSES[$row['status']], TaskModel::PRIORITIES[$row['priority']]),
+                    'ptms_due_reminders' => is_string($row['delivery_key']) && is_string($row['sent_at'])
+                        && str_starts_with($row['delivery_key'], $row['user_id'] . ':')
+                        && preg_match('/\A\d+:(Project|Task):\d+:\d{4}-\d{2}-\d{2}:(today|overdue)\z/', $row['delivery_key'])
+                        && preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $row['sent_at']),
                     'ptms_task_updates' => is_string($row['message']) && mb_strlen($row['message']) <= 2000
                         && ($row['status'] === null || isset(TaskModel::STATUSES[$row['status']]))
                         && ctype_digit((string) $row['project_id']) && ctype_digit((string) $row['task_id'])

@@ -230,7 +230,7 @@ class Tasks extends BaseController
         }
         $assignee = null;
         if ($values['assignee_id'] !== '' && !isset($errors['assignee_id'])) {
-            $assignee = (new UserModel())->find((int) $values['assignee_id']);
+            $assignee = (new UserModel())->managementRecord((int) $values['assignee_id']);
             if ($assignee === null) {
                 $errors['assignee_id'] = 'Choose an existing assignee.';
             }
@@ -299,8 +299,7 @@ class Tasks extends BaseController
             && $values['assignee_id'] !== (int) ($existing['assignee_id'] ?? 0)
         ) {
             $sent = (new Notifications())->sendTaskAssignment(
-                $assignee['email'],
-                $assignee['name'],
+                $assignee,
                 $account['name'],
                 $project['title'],
                 $values + ['id' => $id],
@@ -319,10 +318,9 @@ class Tasks extends BaseController
         if ((int) $task['owner_id'] === $actor) {
             return;
         }
-        $owner = (new UserModel())->find((int) $task['owner_id']);
+        $owner = (new UserModel())->managementRecord((int) $task['owner_id']);
         if ($owner !== null) {
-            $url = site_url('tasks/' . $task['id']);
-            (new Notifications())->send($owner['email'], 'A PTMS task was completed', "{$task['title']}\n\n{$url}");
+            (new Notifications())->sendTaskCompletion($owner, $task);
         }
     }
 

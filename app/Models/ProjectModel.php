@@ -32,6 +32,14 @@ class ProjectModel extends Model
             ->join('ptms_users', 'ptms_users.id = ptms_projects.assignee_id', 'left');
     }
 
+    public function dueForReminder(string $today): array
+    {
+        return $this->select('id, owner_id, assignee_id, title, status, due_date')
+            ->whereIn('status', ['planned', 'active'])
+            ->where('due_date <=', $today)
+            ->findAll();
+    }
+
     public static function canManage(array $project, array $account): bool
     {
         return $account['role'] === 'admin' || (int) $project['owner_id'] === (int) $account['id'];
