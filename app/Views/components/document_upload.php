@@ -1,6 +1,10 @@
 <?php use App\Libraries\SupportingDocuments; ?>
+<?= view('components/documents', ['documents' => $documents]) ?>
 <div class="document-upload">
-    <label for="documents">Supporting documents <span class="muted">(optional)</span></label>
+    <label for="documents">
+        <?= $documents === [] ? 'Supporting documents' : 'Add more files' ?>
+        <span class="muted">(optional)</span>
+    </label>
     <div class="document-picker">
         <input type="file" id="documents" name="documents[]" multiple aria-describedby="document-hint document-status"
             accept=".<?= esc(implode(',.', SupportingDocuments::EXTENSIONS)) ?>"
@@ -16,12 +20,12 @@
         </label>
         <small id="document-hint">
             <?= esc(strtoupper(implode(', ', SupportingDocuments::EXTENSIONS))) ?><br>
-            Up to <?= SupportingDocuments::MAX_FILES ?> files, <?= SupportingDocuments::MAX_BYTES / 1048576 ?> MB each,
+            Up to <?= SupportingDocuments::MAX_FILES ?> files per save, <?= SupportingDocuments::MAX_BYTES / 1048576 ?> MB each,
             <?= SupportingDocuments::MAX_TOTAL_BYTES / 1048576 ?> MB total
         </small>
     </div>
     <?php if ($errors !== []): ?>
-        <small>If you attached files, please select them again.</small>
+        <small>If you selected new files, please select them again.</small>
     <?php endif ?>
     <p id="document-status" role="status"></p>
     <ul class="record-list document-list" aria-label="Selected files"></ul>

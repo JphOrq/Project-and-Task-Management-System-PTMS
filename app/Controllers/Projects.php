@@ -108,7 +108,7 @@ class Projects extends BaseController
             $values[$field] = $this->input($field);
         }
         $errors = $this->validationErrors($values, $rules);
-        $files = $existing === null ? SupportingDocuments::fromRequest($this->request) : [];
+        $files = SupportingDocuments::fromRequest($this->request);
         if (($error = SupportingDocuments::validate($files)) !== null) {
             $errors['documents'] = $error;
         }
@@ -152,7 +152,7 @@ class Projects extends BaseController
         });
 
         if ($id === false) {
-            return $this->form($values, ['documents' => 'Could not save the files. Please select them again and retry.'], 500);
+            return $this->form($values + ($existing ?? []), ['documents' => 'Could not save the files. Please try again.'], 500);
         }
         if ($id === null) {
             return $this->completedProject((int) $existing['id']);
@@ -184,6 +184,7 @@ class Projects extends BaseController
 
         return $this->page('projects/form', compact('project', 'errors', 'assignees', 'account') + [
             'title' => isset($project['id']) ? 'Edit project' : 'New project',
+            'documents' => isset($project['id']) ? (new DocumentModel())->forItem((int) $project['id']) : [],
             'section' => 'projects',
         ], $status);
     }

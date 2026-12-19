@@ -63,10 +63,12 @@ class DocumentModel extends Model
     public function deleteWithFiles(int $projectId, ?int $taskId, callable $delete): void
     {
         $names = Transaction::run(function () use ($projectId, $taskId, $delete) {
+            // Wait for concurrent edits to finish adding files before listing them for cleanup.
             if ($taskId === null) {
-                // Serialize project deletion with task creation before listing files.
                 (new ProjectModel())->statusForUpdate($projectId);
             } else {
+                $tasks = $this->db->protectIdentifiers('ptms_tasks', true);
+                $this->db->query("SELECT id FROM {$tasks} WHERE id = ? FOR UPDATE", [$taskId]);
                 $this->where('task_id', $taskId);
             }
             $names = $this->where('project_id', $projectId)->findColumn('stored_name') ?? [];

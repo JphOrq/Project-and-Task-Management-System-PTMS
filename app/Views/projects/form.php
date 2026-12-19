@@ -6,7 +6,7 @@
 </header>
 <section class="panel form-panel">
     <?= view('components/errors', ['errors' => $errors]) ?>
-    <form class="form-stack" method="post" <?= $editing ? '' : ' enctype="multipart/form-data"' ?>
+    <form class="form-stack" method="post" enctype="multipart/form-data"
         action="<?= esc(site_url($editing ? 'projects/' . $project['id'] . '/update' : 'projects')) ?>">
         <?= csrf_field() ?>
         <label>Project name<input name="title" maxlength="150" value="<?= esc($project['title'] ?? '') ?>"
@@ -37,9 +37,7 @@
                 </select>
             </label>
         <?php endif ?>
-        <?php if (!$editing): ?>
-            <?= view('components/document_upload', ['errors' => $errors]) ?>
-        <?php endif ?>
+        <?= view('components/document_upload', ['errors' => $errors, 'documents' => $documents]) ?>
         <div class="actions">
             <button class="button button-primary"
                 type="submit"><?= $editing ? 'Save changes' : 'Create project' ?></button>

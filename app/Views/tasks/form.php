@@ -6,7 +6,7 @@
 </header>
 <section class="panel form-panel">
     <?= view('components/errors', ['errors' => $errors]) ?>
-    <form class="form-stack" method="post" <?= $editing ? '' : ' enctype="multipart/form-data"' ?>
+    <form class="form-stack" method="post" enctype="multipart/form-data"
         action="<?= esc(site_url($editing ? 'tasks/' . $task['id'] . '/update' : 'projects/' . $project['id'] . '/tasks')) ?>">
         <?= csrf_field() ?>
         <label>Task name<input name="title" maxlength="150" value="<?= esc($task['title'] ?? '') ?>" required></label>
@@ -33,9 +33,7 @@
             </label>
             <label>Due date<input name="due_date" type="date" value="<?= esc($task['due_date'] ?? '') ?>"></label>
         </div>
-        <?php if (!$editing): ?>
-            <?= view('components/document_upload', ['errors' => $errors]) ?>
-        <?php endif ?>
+        <?= view('components/document_upload', ['errors' => $errors, 'documents' => $documents]) ?>
         <div class="actions">
             <button class="button button-primary"
                 type="submit"><?= $editing ? 'Save changes' : 'Create task' ?></button>
