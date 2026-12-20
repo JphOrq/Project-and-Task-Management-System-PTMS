@@ -720,6 +720,15 @@ strong,
     grid-template-columns: 1fr auto;
 }
 
+.progress-overdue {
+    border-top: 1px solid var(--border);
+    padding-top: .7rem;
+    color: var(--danger);
+}
+
+.progress-overdue progress {
+    accent-color: var(--danger);
+}
 progress {
     grid-column: 1 / -1;
     width: 100%;

@@ -5,7 +5,10 @@
     </div>
     <a class="button button-primary" href="<?= esc(site_url('projects/new')) ?>">New project</a>
 </header>
-<?php $totalTasks = array_sum($taskCounts); ?>
+<?php
+$totalTasks = array_sum($taskCounts);
+$progressMax = max(1, $totalTasks);
+?>
 <div class="stat-grid">
     <div class="panel stat"><span>Projects</span><strong><?= esc($projectCount) ?></strong></div>
     <div class="panel stat"><span>Open tasks</span><strong><?= esc($totalTasks - $taskCounts['done']) ?></strong></div>
@@ -38,9 +41,12 @@
         <div class="progress-list">
             <?php foreach (\App\Models\TaskModel::STATUSES as $status => $label): ?>
                 <label><?= esc($label) ?><strong><?= esc($taskCounts[$status]) ?></strong>
-                    <progress value="<?= esc($taskCounts[$status]) ?>" max="<?= esc(max(1, $totalTasks)) ?>"></progress>
+                    <progress value="<?= esc($taskCounts[$status]) ?>" max="<?= esc($progressMax) ?>"></progress>
                 </label>
             <?php endforeach ?>
+            <label class="progress-overdue">Overdue<strong><?= esc($overdue) ?></strong>
+                <progress value="<?= esc($overdue) ?>" max="<?= esc($progressMax) ?>"></progress>
+            </label>
         </div>
     </section>
 </div>
