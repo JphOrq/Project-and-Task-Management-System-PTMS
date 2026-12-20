@@ -32,11 +32,11 @@ class ProjectModel extends Model
             ->join('ptms_users', 'ptms_users.id = ptms_projects.assignee_id', 'left');
     }
 
-    public function dueForReminder(string $today): array
+    public function dueForReminder(string $today, bool $todayOnly = false): array
     {
         return $this->select('id, owner_id, assignee_id, title, status, due_date')
             ->whereIn('status', ['planned', 'active'])
-            ->where('due_date <=', $today)
+            ->where($todayOnly ? 'due_date' : 'due_date <=', $today)
             ->findAll();
     }
 

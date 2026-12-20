@@ -79,8 +79,90 @@ final class DueRemindersTest extends TestCase
             (4, 1, 'Future', 2, 'todo', 'normal', '2026-12-20'),
             (5, 1, 'Undated', 2, 'todo', 'normal', NULL)");
 
+        self::assertSame([], (new DueReminders($this->db, $this->mail))->pendingToday('2026-12-19'));
         $this->assertRun(0, 0);
         self::assertSame([], $this->mail->messages);
+    }
+
+    public function testManualSendIncludesOnlyTheSelectedAccountsWorkDueToday(): void
+    {
+        $day = '2026-12-19';
+        $this->db->query("INSERT INTO ptms_projects VALUES
+            (1, 'Launch', 1, 3, 'active', '2026-12-19'),
+            (2, 'Earlier project', 1, NULL, 'active', '2026-12-18')");
+        $this->db->query("INSERT INTO ptms_tasks VALUES
+            (1, 1, 'Review', NULL, 'todo', 'normal', '2026-12-19'),
+            (2, 1, 'Publish', 2, 'in_progress', 'high', '2026-12-19'),
+            (3, 1, 'Earlier task', 1, 'todo', 'low', '2026-12-18')");
+        $service = new DueReminders($this->db, $this->mail);
+        $groups = $service->pendingToday($day);
+
+        self::assertSame([], $this->mail->messages);
+        self::assertCount(2, $groups);
+        self::assertSame('alex01', $groups[1]['user']['username']);
+        self::assertEqualsCanonicalizing(['Launch', 'Review'], array_column($groups[1]['items'], 'title'));
+        self::assertSame(['Publish'], array_column($groups[2]['items'], 'title'));
+        self::assertSame('changed', $service->sendToday($day, 2, $groups[1]['version']));
+        self::assertSame('sent', $service->sendToday($day, 1, $groups[1]['version']));
+        self::assertSame('changed', $service->sendToday($day, 1, $groups[1]['version']));
+        self::assertCount(1, $this->mail->messages);
+        self::assertSame('owner@example.test', $this->mail->messages[0]['recipient']);
+        self::assertStringNotContainsString('Earlier', $this->mail->messages[0]['plainMessage']);
+        self::assertStringNotContainsString('Publish', $this->mail->messages[0]['plainMessage']);
+        self::assertSame([2], array_keys($service->pendingToday($day)));
+        $records = $service->recordedToday($day);
+        self::assertCount(1, $records);
+        self::assertSame('alex01', $records[0]['username']);
+        self::assertSame('Owner', $records[0]['name']);
+        self::assertSame(2, (int) $records[0]['item_count']);
+        self::assertNotEmpty($records[0]['last_sent']);
+
+        // The scheduled run still sends overdue work and the other account's reminder.
+        $this->assertRun(2, 3);
+        self::assertSame([], $service->pendingToday($day));
+        self::assertSame('changed', $service->sendToday($day, 2, $groups[2]['version']));
+        self::assertCount(3, $this->mail->messages);
+        $counts = array_column($service->recordedToday($day), 'item_count', 'username');
+        self::assertSame(2, (int) $counts['alex01']);
+        self::assertSame(1, (int) $counts['alex02']);
+        self::assertSame([], $service->recordedToday('2026-12-18'));
+        self::assertSame([], $service->recordedToday('2026-12-20'));
+    }
+
+    public function testManualSendRejectsChangedAddressOrWorkSincePreview(): void
+    {
+        $day = '2026-12-19';
+        $this->db->query("INSERT INTO ptms_projects VALUES (1, 'Launch', 1, 2, 'active', '2026-12-19')");
+        $service = new DueReminders($this->db, $this->mail);
+        $version = $service->pendingToday($day)[2]['version'];
+        $this->db->query("UPDATE ptms_users SET email = 'new@example.test' WHERE id = 2");
+        self::assertSame('changed', $service->sendToday($day, 2, $version));
+
+        $version = $service->pendingToday($day)[2]['version'];
+        $this->db->query("INSERT INTO ptms_tasks VALUES (1, 1, 'Review', 2, 'todo', 'high', '2026-12-19')");
+        self::assertSame('changed', $service->sendToday($day, 2, $version));
+
+        $version = $service->pendingToday($day)[2]['version'];
+        $this->db->query("UPDATE ptms_projects SET status = 'completed' WHERE id = 1");
+        self::assertSame('changed', $service->sendToday($day, 2, $version));
+        self::assertSame([], $this->mail->messages);
+        self::assertSame(0, $this->db->table('ptms_due_reminders')->countAll());
+    }
+
+    public function testFailedManualReminderCanBeRetried(): void
+    {
+        $day = '2026-12-19';
+        $this->db->query("INSERT INTO ptms_projects VALUES (1, 'Report', 1, NULL, 'planned', '2026-12-19')");
+        $service = new DueReminders($this->db, $this->mail);
+        $version = $service->pendingToday($day)[1]['version'];
+        $this->mail->failFor = 'owner@example.test';
+        self::assertSame('failed', $service->sendToday($day, 1, $version));
+        self::assertSame(0, $this->db->table('ptms_due_reminders')->countAll());
+
+        $this->mail->failFor = null;
+        self::assertSame('sent', $service->sendToday($day, 1, $service->pendingToday($day)[1]['version']));
+        $this->assertRun(0, 0);
+        self::assertCount(2, $this->mail->messages);
     }
 
     public function testDryRunAndFirstOverdueReminderNeverDuplicateSentItems(): void

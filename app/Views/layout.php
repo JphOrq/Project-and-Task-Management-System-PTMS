@@ -23,7 +23,11 @@
                     <?php
                     $links = ['dashboard' => ['Dashboard', 'dashboard'], 'projects' => ['Projects', 'projects'], 'tasks' => ['Tasks', 'tasks']];
                     if ($account['role'] === 'admin') {
-                        $links += ['activity' => ['Activity log', 'admin/activity'], 'users' => ['Manage users', 'admin/users']];
+                        $links += [
+                            'today_reminders' => ['Due today', 'admin/reminders/today'],
+                            'activity' => ['Activity log', 'admin/activity'],
+                            'users' => ['Manage users', 'admin/users'],
+                        ];
                     }
                     ?>
                     <?php foreach ($links as $key => [$label, $path]): ?>

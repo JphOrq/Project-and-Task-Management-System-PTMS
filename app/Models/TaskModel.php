@@ -27,14 +27,14 @@ class TaskModel extends Model
             ->join('ptms_users', 'ptms_users.id = ptms_tasks.assignee_id', 'left');
     }
 
-    public function dueForReminder(string $today): array
+    public function dueForReminder(string $today, bool $todayOnly = false): array
     {
         return $this->select('ptms_tasks.id, ptms_tasks.title, ptms_tasks.status, ptms_tasks.priority,
                 ptms_tasks.due_date, ptms_tasks.assignee_id, ptms_projects.owner_id, ptms_projects.title AS project_title')
             ->join('ptms_projects', 'ptms_projects.id = ptms_tasks.project_id')
             ->whereIn('ptms_projects.status', ['planned', 'active'])
             ->whereIn('ptms_tasks.status', ['todo', 'in_progress'])
-            ->where('ptms_tasks.due_date <=', $today)
+            ->where($todayOnly ? 'ptms_tasks.due_date' : 'ptms_tasks.due_date <=', $today)
             ->findAll();
     }
 

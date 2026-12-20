@@ -6,8 +6,6 @@ use App\Libraries\DueReminders;
 use App\Libraries\Notifications;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
-use DateTimeImmutable;
-use DateTimeZone;
 use Throwable;
 
 class SendDueReminders extends BaseCommand
@@ -26,7 +24,7 @@ class SendDueReminders extends BaseCommand
             return EXIT_ERROR;
         }
         $dryRun = array_key_exists('dry-run', $params);
-        $today = (new DateTimeImmutable('now', new DateTimeZone(config('App')->appTimezone)))->format('Y-m-d');
+        $today = DueReminders::today();
         try {
             $db = db_connect();
             if (!$db->tableExists('ptms_due_reminders')) {
@@ -34,17 +32,12 @@ class SendDueReminders extends BaseCommand
 
                 return EXIT_ERROR;
             }
-            // A database lock serializes overlapping runs, even from different hosts.
-            $lock = 'ptms-reminders-' . substr(hash('sha256', $db->getDatabase()), 0, 32);
-            if ((int) $db->query('SELECT GET_LOCK(?, 0) AS acquired', [$lock])->getRow()->acquired !== 1) {
+            $reminders = new DueReminders($db, new Notifications());
+            $counts = $reminders->withLock(static fn() => $reminders->run($today, $dryRun));
+            if ($counts === null) {
                 CLI::error('Another PTMS reminder job is running.');
 
                 return EXIT_ERROR;
-            }
-            try {
-                $counts = (new DueReminders($db, new Notifications()))->run($today, $dryRun);
-            } finally {
-                $db->query('SELECT RELEASE_LOCK(?)', [$lock]);
             }
         } catch (Throwable $error) {
             log_message('error', 'PTMS reminder job failed ({type}).', ['type' => $error::class]);

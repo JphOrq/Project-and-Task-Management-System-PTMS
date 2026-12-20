@@ -47,6 +47,8 @@ $routes->group('', ['filter' => 'account'], static function (RouteCollection $ro
 });
 
 $routes->group('admin', ['filter' => 'account:admin'], static function (RouteCollection $routes): void {
+    $routes->get('reminders/today', 'TodayReminders::index');
+    $routes->post('reminders/today/(:num)', 'TodayReminders::send/$1');
     $routes->get('activity', 'Admin::activity');
     $routes->get('users', 'Admin::users');
     $routes->get('users/(:num)/photo', 'Admin::userPhoto/$1');
