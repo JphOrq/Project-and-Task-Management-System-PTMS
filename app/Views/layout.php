@@ -14,11 +14,14 @@
 <body>
     <a class="skip-link" href="#content">Skip to content</a>
     <div id="page-loading" class="page-loading" role="status" hidden><span class="sr-only">Loading</span></div>
+    <?php $brandLogo = base_url('assets/img/Project and Task Management Logo-02.png'); ?>
     <div class="<?= $account === null ? 'guest-shell' : 'workspace' ?>">
         <?php if ($account !== null): ?>
             <aside class="sidebar">
-                <a class="brand" href="<?= esc(site_url('dashboard')) ?>"><span
-                        class="brand-mark">P</span><span>PTMS<small>Project workspace</small></span></a>
+                <a class="brand" href="<?= esc(site_url('dashboard')) ?>">
+                    <img class="brand-mark" src="<?= esc($brandLogo) ?>" alt="">
+                    <span>PTMS<small>Project workspace</small></span>
+                </a>
                 <nav aria-label="Workspace">
                     <?php
                     $links = ['dashboard' => ['Dashboard', 'dashboard'], 'projects' => ['Projects', 'projects'], 'tasks' => ['Tasks', 'tasks']];
@@ -55,7 +58,10 @@
         <div class="workspace-body">
             <header class="topbar">
                 <?php if ($account === null): ?>
-                    <a class="brand" href="<?= esc(site_url('/')) ?>"><span class="brand-mark">P</span><span>PTMS</span></a>
+                        <a class="brand" href="<?= esc(site_url('/')) ?>">
+                        <img class="brand-mark" src="<?= esc($brandLogo) ?>" alt="">
+                        <span>PTMS</span>
+                    </a>
                 <?php else: ?>
                     <span class="topbar-title">Project and Task Management System</span>
                 <?php endif ?>

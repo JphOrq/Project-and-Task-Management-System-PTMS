@@ -222,13 +222,11 @@ strong,
 }
 
 .brand-mark {
-    display: grid;
+    flex-shrink: 0;
     width: 2.4rem;
     height: 2.4rem;
-    place-items: center;
-    border-radius: .72rem;
-    background: var(--accent);
-    color: #fff;
+    object-fit: cover;
+        border-radius: .5rem;
 }
 
 .sidebar nav {
