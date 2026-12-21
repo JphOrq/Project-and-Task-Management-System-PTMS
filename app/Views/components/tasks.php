@@ -19,9 +19,7 @@
                         <td><a class="item-link"
                                 href="<?= esc(site_url('tasks/' . $task['id'])) ?>"><?= esc($task['title']) ?></a><small><?= esc($task['project_title']) ?></small>
                         </td>
-                        <td><span
-                                class="badge status-<?= esc($task['status']) ?>"><?= esc(\App\Models\TaskModel::STATUSES[$task['status']]) ?></span>
-                        </td>
+                        <td><?= view('components/deadline_status', ['item' => $task]) ?></td>
                         <td><?= esc(\App\Models\TaskModel::PRIORITIES[$task['priority']]) ?></td>
                         <td><?= esc($task['assignee_name'] ?? 'Unassigned') ?></td>
                         <td><?= esc(substr($task['created_at'], 0, 10)) ?></td>

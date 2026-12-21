@@ -1169,6 +1169,22 @@ progress {
     margin-top: .9rem;
 }
 
+.update-composer fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.update-composer fieldset:disabled :is(textarea, select, .document-picker .button) {
+    cursor: not-allowed;
+    background: var(--bg);
+    color: var(--muted);
+}
+
+.task-updates[data-locked="1"] .updates-invite {
+    display: none;
+}
 .update-controls {
     display: flex;
     flex-wrap: wrap;
@@ -1536,6 +1552,27 @@ td:first-child {
     background: var(--warning-bg);
 }
 
+.status-overdue {
+    color: var(--danger);
+    background: var(--danger-bg);
+}
+
+.deadline-notice {
+    padding: .7rem .85rem;
+    border-radius: .55rem;
+    font-size: .9rem;
+    color: var(--warning);
+    background: var(--warning-bg);
+}
+
+.deadline-notice .badge {
+    margin-right: .4rem;
+}
+
+.form-panel .deadline-notice,
+.task-updates .deadline-notice {
+    margin-bottom: 1rem;
+}
 .notice {
     display: flex;
     align-items: center;

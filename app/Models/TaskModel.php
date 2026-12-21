@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Libraries\Deadline;
 use CodeIgniter\Model;
 
 class TaskModel extends Model
 {
+    public const OPEN_STATUSES = ['todo', 'in_progress'];
     public const STATUSES = ['todo' => 'To do', 'in_progress' => 'In progress', 'done' => 'Done'];
     public const PRIORITIES = ['low' => 'Low', 'normal' => 'Normal', 'high' => 'High'];
 
@@ -32,8 +34,8 @@ class TaskModel extends Model
         return $this->select('ptms_tasks.id, ptms_tasks.title, ptms_tasks.status, ptms_tasks.priority,
                 ptms_tasks.due_date, ptms_tasks.assignee_id, ptms_projects.owner_id, ptms_projects.title AS project_title')
             ->join('ptms_projects', 'ptms_projects.id = ptms_tasks.project_id')
-            ->whereIn('ptms_projects.status', ['planned', 'active'])
-            ->whereIn('ptms_tasks.status', ['todo', 'in_progress'])
+            ->whereIn('ptms_projects.status', ProjectModel::OPEN_STATUSES)
+            ->whereIn('ptms_tasks.status', self::OPEN_STATUSES)
             ->where($todayOnly ? 'ptms_tasks.due_date' : 'ptms_tasks.due_date <=', $today)
             ->findAll();
     }
@@ -50,12 +52,20 @@ class TaskModel extends Model
         return $this;
     }
 
+    public function overdue(): self
+    {
+        return $this->whereIn('ptms_tasks.status', self::OPEN_STATUSES)
+            ->where('ptms_tasks.due_date <', Deadline::today());
+    }
+
     public function filtered(string $query, string $status, string $priority): self
     {
         if ($query !== '') {
             $this->groupStart()->like('ptms_tasks.title', $query)->orLike('ptms_projects.title', $query)->groupEnd();
         }
-        if (isset(self::STATUSES[$status])) {
+        if ($status === 'overdue') {
+            $this->overdue();
+        } elseif (isset(self::STATUSES[$status])) {
             $this->where('ptms_tasks.status', $status);
         }
         if (isset(self::PRIORITIES[$priority])) {

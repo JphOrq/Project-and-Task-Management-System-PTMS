@@ -5,12 +5,18 @@
     <h1><?= esc($title) ?></h1>
 </header>
 <section class="panel form-panel">
+    <?php if ($editing): ?>
+        <p class="deadline-notice" data-edit-deadline<?= \App\Libraries\Deadline::isOverdue($currentItem) ? '' : ' hidden' ?>>
+            <?= view('components/deadline_status', ['item' => $currentItem, 'marker' => 'conversation'], ['saveData' => false]) ?>
+            Members can’t update this task or post messages while it’s overdue.
+        </p>
+    <?php endif ?>
     <?= view('components/errors', ['errors' => $errors]) ?>
-    <form class="form-stack" method="post" enctype="multipart/form-data"
+    <form class="form-stack" method="post" enctype="multipart/form-data" <?= $editing ? ' data-task-edit-form' : '' ?>
         action="<?= esc(site_url($editing ? 'tasks/' . $task['id'] . '/update' : 'projects/' . $project['id'] . '/tasks')) ?>">
         <?= csrf_field() ?>
         <?php if ($editing): ?>
-            <input type="hidden" name="original_status" value="<?= esc($task['current_status'] ?? $task['status']) ?>">
+                <input type="hidden" name="original_status" value="<?= esc($currentItem['status']) ?>">
         <?php endif ?>
         <label>Task name<input name="title" maxlength="150" value="<?= esc($task['title'] ?? '') ?>" required></label>
         <label>Description<textarea name="description" maxlength="4000"
@@ -52,5 +58,8 @@
     </form>
 </section>
 <?php if ($editing): ?>
-    <?= view('tasks/updates', compact('task', 'updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft')) ?>
+    <?= view('tasks/updates', compact('updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft') + [
+        'task' => $currentItem,
+        'locked' => false,
+    ]) ?>
 <?php endif ?>

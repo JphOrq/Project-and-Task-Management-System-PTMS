@@ -7,7 +7,6 @@ use App\Models\TaskModel;
 use App\Models\UserModel;
 use CodeIgniter\Database\BaseConnection;
 use DateTimeImmutable;
-use DateTimeZone;
 use RuntimeException;
 
 final class DueReminders
@@ -20,7 +19,7 @@ final class DueReminders
 
     public static function today(): string
     {
-        return (new DateTimeImmutable('now', new DateTimeZone(config('App')->appTimezone)))->format('Y-m-d');
+        return Deadline::today();
     }
 
     /** Serialize sends from the scheduler and the admin page on the same database. */

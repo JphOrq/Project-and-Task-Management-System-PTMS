@@ -5,6 +5,12 @@
     <h1><?= esc($title) ?></h1>
 </header>
 <section class="panel form-panel">
+    <?php if ($editing && \App\Libraries\Deadline::isOverdue($currentItem)): ?>
+        <p class="deadline-notice">
+            <?= view('components/deadline_status', ['item' => $currentItem]) ?>
+            Members can’t change this project while it’s overdue.
+        </p>
+    <?php endif ?>
     <?= view('components/errors', ['errors' => $errors]) ?>
     <form class="form-stack" method="post" enctype="multipart/form-data"
         action="<?= esc(site_url($editing ? 'projects/' . $project['id'] . '/update' : 'projects')) ?>">

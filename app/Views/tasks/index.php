@@ -21,7 +21,7 @@
         'query' => $query,
         'placeholder' => 'Search tasks or projects',
         'selects' => [
-            'status' => ['Status', \App\Models\TaskModel::STATUSES, $status],
+            'status' => ['Status', \App\Models\TaskModel::STATUSES + ['overdue' => 'Overdue'], $status],
             'priority' => ['Priority', \App\Models\TaskModel::PRIORITIES, $priority],
         ],
     ]) ?>

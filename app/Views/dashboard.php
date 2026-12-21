@@ -27,8 +27,7 @@ $progressMax = max(1, $totalTasks);
                 <?php foreach ($recentProjects as $project): ?>
                     <li><a class="item-link"
                             href="<?= esc(site_url('projects/' . $project['id'])) ?>"><?= esc($project['title']) ?></a>
-                        <span
-                            class="badge status-<?= esc($project['status']) ?>"><?= esc(\App\Models\ProjectModel::STATUSES[$project['status']]) ?></span>
+                        <?= view('components/deadline_status', ['item' => $project]) ?>
                     </li>
                 <?php endforeach ?>
             </ul>

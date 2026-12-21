@@ -7,7 +7,7 @@
         'path' => 'projects',
         'query' => $query,
         'placeholder' => 'Search projects',
-        'selects' => ['status' => ['Status', \App\Models\ProjectModel::STATUSES, $status]],
+        'selects' => ['status' => ['Status', \App\Models\ProjectModel::STATUSES + ['overdue' => 'Overdue'], $status]],
     ]) ?>
     <?php if ($projects === []): ?>
         <p class="empty">No projects found.</p>
@@ -30,9 +30,7 @@
                             <td><a class="item-link"
                                     href="<?= esc(site_url('projects/' . $project['id'])) ?>"><?= esc($project['title']) ?></a>
                             </td>
-                            <td><span
-                                    class="badge status-<?= esc($project['status']) ?>"><?= esc(\App\Models\ProjectModel::STATUSES[$project['status']]) ?></span>
-                            </td>
+                            <td><?= view('components/deadline_status', ['item' => $project]) ?></td>
                             <td><?= esc($project['assignee_name'] ?? 'Unassigned') ?></td>
                             <td><?= esc(substr($project['created_at'], 0, 10)) ?></td>
                             <td><?= esc($project['due_date'] ?? '—') ?></td>

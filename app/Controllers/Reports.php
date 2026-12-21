@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Deadline;
 use App\Libraries\ReportExport;
 use App\Models\TaskModel;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -32,7 +33,7 @@ class Reports extends BaseController
         $rows = array_map(static fn(array $task): array => [
             $task['project_title'],
             $task['title'],
-            TaskModel::STATUSES[$task['status']],
+            $format === 'pdf' ? str_replace('→', '->', Deadline::label($task)) : Deadline::label($task),
             TaskModel::PRIORITIES[$task['priority']],
             $task['assignee_name'] ?? '',
             $task['due_date'] ?? '',

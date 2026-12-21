@@ -5,6 +5,10 @@
     const older = thread.querySelector('[data-older]');
     const error = form.querySelector('[data-update-error]');
     const submit = form.querySelector('button[type="submit"]');
+    const controls = form.querySelector('[data-update-controls]');
+    const lockNotice = thread.querySelector('[data-lock-notice]');
+    const initiallyLocked = thread.dataset.locked === '1';
+    let locked = initiallyLocked;
     const editStatus = document.querySelector('[data-edit-status]');
     const token = form.querySelector('input[type="hidden"]');
     let timer;
@@ -17,14 +21,47 @@
     }
 
     function updateStatus(data) {
-        if (data.status === thread.dataset.status) {
-            return;
+        // A date extension or midnight rollover can change access without a status change.
+        if (data.locked !== locked) {
+            locked = data.locked;
+            if (!locked && initiallyLocked) {
+                // Editing and deletion controls were omitted on the read-only page.
+                window.location.reload();
+                return;
+            }
+            thread.dataset.locked = locked ? '1' : '0';
+            controls.disabled = locked;
+            lockNotice.hidden = !locked;
+            if (locked) {
+                document.querySelector('[data-delete-task] dialog[open]')?.close();
+            }
+            document.querySelectorAll('[data-edit-task], [data-delete-task]').forEach((element) => {
+                element.hidden = locked;
+            });
+            const editForm = document.querySelector('[data-task-edit-form]');
+            if (editForm) {
+                for (const field of editForm.elements) {
+                    field.disabled = locked;
+                }
+                if (!locked) {
+                    editForm.elements.due_date.value = data.dueDate ?? '';
+                }
+            }
+            showError('');
+        }
+        const due = document.querySelector('[data-task-due]');
+        if (due) {
+            due.textContent = data.dueDate ?? 'No due date';
+        }
+        const editDeadline = document.querySelector('[data-edit-deadline]');
+        if (editDeadline) {
+            editDeadline.hidden = !data.overdue;
         }
         document.querySelectorAll('[data-task-status], [data-current-status]').forEach((badge) => {
-            badge.className = 'badge status-' + data.status;
+            badge.className = 'badge status-' + (data.overdue ? 'overdue' : data.status);
             badge.textContent = data.label;
         });
-        if (editStatus) {
+        if (editStatus && data.status !== thread.dataset.status) {
             const original = editStatus.form.elements.original_status;
             if (editStatus.value === original.value) {
                 editStatus.value = data.status;
@@ -55,14 +92,12 @@
     function setPosting(busy) {
         form.setAttribute('aria-busy', String(busy));
         submit.textContent = busy ? 'Posting…' : 'Post update';
-        for (const control of form.elements) {
-            control.disabled = busy;
-        }
+        controls.disabled = busy || locked;
     }
 
     async function sync(mode) {
         const posting = mode === 'post';
-        if (stopped || submit.disabled || (pendingRead && !posting)) {
+        if (stopped || form.getAttribute('aria-busy') === 'true' || (posting && locked) || (pendingRead && !posting)) {
             return;
         }
         clearTimeout(timer);
@@ -89,13 +124,13 @@
         let delay = 5000;
         try {
             const response = await fetch(url, options);
-            if (response.redirected || [401, 403, 404].includes(response.status)) {
+            const nextToken = response.headers.get('X-CSRF-TOKEN');
+            if (response.redirected || [401, 404].includes(response.status) || (response.status === 403 && !nextToken)) {
                 stopped = true;
                 showError('The conversation is unavailable. Refresh this page to check your access.');
                 return;
             }
             // CSRF rotates on verified submissions, including validation failures.
-            const nextToken = response.headers.get('X-CSRF-TOKEN');
             if (posting && nextToken) {
                 document.getElementsByName(token.name).forEach((field) => {
                     field.value = nextToken;
@@ -103,6 +138,9 @@
             }
             const data = await response.json();
             if (!response.ok) {
+                if (data.locked) {
+                    updateStatus(data);
+                }
                 showError(data.error || 'Could not update the conversation. Please try again.');
                 return;
             }

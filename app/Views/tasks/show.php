@@ -5,17 +5,17 @@
         <h1><?= esc($task['title']) ?></h1>
         <p class="muted"><?= esc($task['project_title']) ?></p>
     </div>
-    <?php if ($canEdit): ?>
-        <a class="button" href="<?= esc(site_url('tasks/' . $task['id'] . '/edit')) ?>">Edit task</a>
+    <?php if ($canEdit && $locked): ?>
+        <button type="button" class="button" disabled>Edit task</button>
+    <?php elseif ($canEdit): ?>
+        <a class="button" data-edit-task href="<?= esc(site_url('tasks/' . $task['id'] . '/edit')) ?>">Edit task</a>
     <?php endif ?>
 </header>
 <section class="panel detail-panel">
     <dl class="details">
         <div>
             <dt>Status</dt>
-            <dd><span data-task-status
-                    class="badge status-<?= esc($task['status']) ?>"><?= esc(\App\Models\TaskModel::STATUSES[$task['status']]) ?></span>
-            </dd>
+            <dd><?= view('components/deadline_status', ['item' => $task, 'marker' => 'task'], ['saveData' => false]) ?></dd>
         </div>
         <div>
             <dt>Priority</dt>
@@ -28,10 +28,10 @@
         <div>
             <dt>Date created</dt>
             <dd><?= esc(substr($task['created_at'], 0, 10)) ?></dd>
-            </div>
-            <div>
+        </div>
+        <div>
             <dt>Due date</dt>
-            <dd><?= esc($task['due_date'] ?? 'No due date') ?></dd>
+            <dd data-task-due><?= esc($task['due_date'] ?? 'No due date') ?></dd>
         </div>
     </dl>
     <?php if ($task['description'] !== ''): ?>
@@ -39,12 +39,14 @@
     <?php endif ?>
     <?= view('components/documents', ['documents' => $documents ?? []]) ?>
 </section>
-<?= view('tasks/updates', compact('task', 'updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft')) ?>
-<?php if ($canEdit): ?>
-    <?= view('components/delete_dialog', [
-        'itemType' => 'task',
-        'itemTitle' => $task['title'],
-        'deletePath' => 'tasks/' . $task['id'] . '/delete',
-        'warning' => 'This task, its conversation and all attachments will be permanently deleted. You can’t undo this action.',
-    ]) ?>
+<?= view('tasks/updates', compact('task', 'updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft', 'locked')) ?>
+<?php if ($canEdit && !$locked): ?>
+    <div data-delete-task>
+        <?= view('components/delete_dialog', [
+            'itemType' => 'task',
+            'itemTitle' => $task['title'],
+            'deletePath' => 'tasks/' . $task['id'] . '/delete',
+            'warning' => 'This task, its conversation and all attachments will be permanently deleted. You can’t undo this action.',
+        ]) ?>
+    </div>
 <?php endif ?>

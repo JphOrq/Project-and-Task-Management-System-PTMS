@@ -62,25 +62,40 @@ class DocumentModel extends Model
         }
     }
 
-    public function deleteWithFiles(int $projectId, ?int $taskId, callable $delete): void
+    /** The callback can return null to cancel after checking the locked record. */
+    public function deleteWithFiles(int $projectId, ?int $taskId, callable $delete): bool
     {
         $names = Transaction::run(function () use ($projectId, $taskId, $delete) {
             // Wait for concurrent edits to finish adding files before listing them for cleanup.
+            $current = $taskId === null
+                ? (new ProjectModel($this->db))->lockForUpdate($projectId)
+                : (new TaskModel($this->db))->lockForUpdate($taskId);
+            if ($current === null) {
+                return null;
+            }
             if ($taskId === null) {
-                (new ProjectModel())->statusForUpdate($projectId);
-            } else {
+                // A project delete also removes its tasks. Freeze their deadlines and attachments
+                // until the callback has checked whether any task is locked for this member.
                 $tasks = $this->db->protectIdentifiers('ptms_tasks', true);
-                $this->db->query("SELECT id FROM {$tasks} WHERE id = ? FOR UPDATE", [$taskId]);
+                $this->db->query("SELECT id FROM {$tasks} WHERE project_id = ? FOR UPDATE", [$projectId]);
+            } else {
                 $this->where('task_id', $taskId);
             }
             $names = $this->where('project_id', $projectId)->findColumn('stored_name') ?? [];
 
             // The foreign keys remove the corresponding document rows.
-            return $delete() ? $names : false;
+            $deleted = $delete($current);
+
+            return $deleted === true ? $names : $deleted;
         }, $this->db);
 
+        if ($names === null) {
+            return false;
+        }
         foreach ($names as $name) {
             SupportingDocuments::remove($name);
         }
+
+        return true;
     }
 }

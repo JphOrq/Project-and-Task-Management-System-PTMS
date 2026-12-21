@@ -1,18 +1,18 @@
-<?php
-use App\Models\TaskModel;
-
-$currentStatus = $task['current_status'] ?? $task['status'];
-?>
+<?php use App\Models\TaskModel; ?>
 <section class="panel task-updates" id="task-updates" aria-labelledby="updates-heading"
-    data-feed="<?= esc(site_url('tasks/' . $task['id'] . '/updates')) ?>" data-status="<?= esc($currentStatus) ?>">
+    data-feed="<?= esc(site_url('tasks/' . $task['id'] . '/updates')) ?>"
+    data-status="<?= esc($task['status']) ?>" data-locked="<?= $locked ? '1' : '0' ?>">
     <div class="panel-heading">
         <h2 id="updates-heading">Task conversation</h2>
         <div class="update-status">
             <small>Current status</small>
-            <span class="badge status-<?= esc($currentStatus) ?>"
-                data-current-status><?= esc(TaskModel::STATUSES[$currentStatus]) ?></span>
+            <?= view('components/deadline_status', ['item' => $task, 'marker' => 'conversation'], ['saveData' => false]) ?>
         </div>
     </div>
+    <p class="deadline-notice" data-lock-notice<?= $locked ? '' : ' hidden' ?>>
+        This task is overdue. You can read messages and download files. Ask an administrator to extend the due date to
+        resume updates.
+    </p>
     <button class="button button-small" type="button" data-older<?= $hasOlder ? '' : ' hidden' ?>>Load earlier
         updates</button>
     <div class="task-messages" data-messages role="log" aria-label="Task updates" tabindex="0">
@@ -23,7 +23,7 @@ $currentStatus = $task['current_status'] ?? $task['status'];
                     <path d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4V5a2 2 0 0 1 2-2ZM8 8h8m-8 5h5" />
                 </svg>
                 <strong>No updates yet</strong>
-                <p>Share progress, attach a file, or change the task status.</p>
+                <p class="updates-invite">Share progress, attach a file, or change the task status.</p>
             </div>
         <?php endif ?>
         <?= view('tasks/messages', compact('updates', 'viewerId')) ?>
@@ -33,32 +33,36 @@ $currentStatus = $task['current_status'] ?? $task['status'];
         <?= csrf_field() ?>
         <div class="notice notice-error" role="alert" data-update-error<?= $updateErrors === [] ? ' hidden' : '' ?>>
             <?= esc(implode(' ', $updateErrors)) ?></div>
-        <label>
-            <span class="sr-only">Message</span>
-            <textarea name="message" rows="3" maxlength="2000"
-                placeholder="Write an update…"><?= esc($draft['message'] ?? '') ?></textarea>
-        </label>
-        <div class="update-controls">
-            <?= view('components/document_upload', [
-                'inputId' => 'update-files',
-                'compactUpload' => true,
-                'documents' => [],
-                'errors' => $updateErrors,
-            ], ['saveData' => false]) ?>
-            <div class="actions">
-                <label>
-                    <span class="sr-only">Change task status</span>
-                    <select name="status">
-                        <option value="">Keep current status</option>
-                        <?php foreach (TaskModel::STATUSES as $value => $label): ?>
-                            <option value="<?= esc($value) ?>" <?= ($draft['status'] ?? '') === $value ? ' selected' : '' ?>>
-                                <?= esc($label) ?></option>
-                        <?php endforeach ?>
-                    </select>
-                </label>
-                <button type="submit" class="button button-primary">Post update</button>
+        <fieldset data-update-controls<?= $locked ? ' disabled' : '' ?>>
+            <legend class="sr-only">Post a task update</legend>
+            <label>
+                <span class="sr-only">Message</span>
+                <textarea name="message" rows="3" maxlength="2000"
+                    placeholder="Write an update…"><?= esc($draft['message'] ?? '') ?></textarea>
+            </label>
+            <div class="update-controls">
+                <?= view('components/document_upload', [
+                    'inputId' => 'update-files',
+                    'compactUpload' => true,
+                    'documents' => [],
+                    'errors' => $updateErrors,
+                ], ['saveData' => false]) ?>
+                <div class="actions">
+                    <label>
+                        <span class="sr-only">Change task status</span>
+                        <select name="status">
+                            <option value="">Keep current status</option>
+                            <?php foreach (TaskModel::STATUSES as $value => $label): ?>
+                                <option value="<?= esc($value) ?>" <?= ($draft['status'] ?? '') === $value ? ' selected' : '' ?>>
+                                    <?= esc($label) ?>
+                                </option>
+                            <?php endforeach ?>
+                        </select>
+                    </label>
+                    <button type="submit" class="button button-primary">Post update</button>
+                </div>
             </div>
-        </div>
+        </fieldset>
     </form>
 </section>
 <script src="<?= esc(base_url('assets/task-updates.js')) ?>" defer></script>

@@ -4,7 +4,7 @@
     <h1><?= esc($project['title']) ?></h1>
     <?php if ($canManage): ?>
         <div class="actions">
-            <?php if ($completed): ?>
+            <?php if ($completed || $locked): ?>
                 <button class="button" type="button" disabled>Edit project</button>
                 <button class="button" type="button" disabled>New task</button>
             <?php else: ?>
@@ -18,9 +18,7 @@
     <dl class="details">
         <div>
             <dt>Status</dt>
-            <dd><span
-                    class="badge status-<?= esc($project['status']) ?>"><?= esc(\App\Models\ProjectModel::STATUSES[$project['status']]) ?></span>
-            </dd>
+            <dd><?= view('components/deadline_status', ['item' => $project]) ?></dd>
         </div>
         <div>
             <dt>Assignee</dt>
@@ -36,7 +34,10 @@
             </dd>
         </div>
     </dl>
-    <?php if ($completed && $canManage): ?>
+    <?php if ($locked): ?>
+        <p class="deadline-notice">This project is overdue. Ask an administrator to extend the due date. Existing tasks follow
+            their own deadlines.</p>
+    <?php elseif ($completed && $canManage): ?>
         <p class="muted">Editing and adding tasks are locked for this completed project.</p>
     <?php endif ?>
     <?php if ($project['description'] !== ''): ?>
@@ -52,12 +53,14 @@
         'path' => 'projects/' . $project['id'],
         'query' => $query,
         'placeholder' => 'Search project tasks',
-        'selects' => ['status' => ['Status', \App\Models\TaskModel::STATUSES, $status]],
+        'selects' => ['status' => ['Status', \App\Models\TaskModel::STATUSES + ['overdue' => 'Overdue'], $status]],
     ]) ?>
     <?= view('components/tasks', ['tasks' => $tasks]) ?>
     <?= $pager->links() ?>
 </section>
-<?php if ($canManage): ?>
+<?php if ($canManage && !$locked && $deleteLocked): ?>
+    <p class="deadline-notice">Only an administrator can delete this project while it has overdue tasks.</p>
+<?php elseif ($canManage && !$locked): ?>
     <?= view('components/delete_dialog', [
         'itemType' => 'project',
         'itemTitle' => $project['title'],

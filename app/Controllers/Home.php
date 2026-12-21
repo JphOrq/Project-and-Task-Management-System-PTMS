@@ -36,8 +36,7 @@ class Home extends BaseController
                 $taskCounts[$row['status']] = (int) $row['task_count'];
             }
         }
-        $overdue = (new TaskModel())->withContext()->visibleTo($account)
-            ->where('ptms_tasks.due_date <', date('Y-m-d'))->where('ptms_tasks.status !=', 'done')->countAllResults();
+        $overdue = (new TaskModel())->withContext()->visibleTo($account)->overdue()->countAllResults();
         $activity = (new ActivityModel())->where('actor_id', (int) $account['id'])->orderBy('id', 'DESC')->findAll(5);
 
         return $this->page('dashboard', compact('projectCount', 'recentProjects', 'tasks', 'taskCounts', 'overdue', 'activity')

@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Deadline;
 use App\Libraries\SupportingDocuments;
 use App\Models\ActivityModel;
 use App\Models\DocumentModel;
@@ -41,13 +42,15 @@ class Projects extends BaseController
         $project = $this->findProject($id);
         $account = $this->account();
         $canManage = ProjectModel::canManage($project, $account);
+        $locked = Deadline::locked($project, $account);
+        $deleteLocked = $canManage && !$locked && $this->hasLockedTasks($id, $account);
         $status = $this->query('status');
         $query = $this->query('q');
         $model = new TaskModel();
         $tasks = $model->withContext()->visibleTo($account)->where('ptms_tasks.project_id', $id)->filtered($query, $status, '')
             ->orderBy('ptms_tasks.id', 'DESC')->paginate(12);
 
-        return $this->page('projects/show', compact('project', 'tasks', 'query', 'status', 'canManage') + [
+        return $this->page('projects/show', compact('project', 'tasks', 'query', 'status', 'canManage', 'locked', 'deleteLocked') + [
             'title' => $project['title'],
             'documents' => (new DocumentModel())->forItem($id),
             'section' => 'projects',
@@ -63,6 +66,9 @@ class Projects extends BaseController
     public function edit(int $id): ResponseInterface
     {
         $project = $this->findManageableProject($id);
+        if (Deadline::locked($project, $this->account())) {
+            return $this->overdueProject($id);
+        }
 
         return $project['status'] === ProjectModel::COMPLETED ? $this->completedProject($id) : $this->form($project);
     }
@@ -75,22 +81,44 @@ class Projects extends BaseController
     public function update(int $id): ResponseInterface
     {
         $project = $this->findManageableProject($id);
+        if (Deadline::locked($project, $this->account())) {
+            return $this->overdueProject($id);
+        }
 
         return $project['status'] === ProjectModel::COMPLETED ? $this->completedProject($id) : $this->save($project);
+    }
+
+    private function hasLockedTasks(int $id, array $account): bool
+    {
+        return $account['role'] !== 'admin'
+            && (new TaskModel())->where('project_id', $id)->overdue()->countAllResults() > 0;
     }
 
     public function delete(int $id): ResponseInterface
     {
         $project = $this->findManageableProject($id);
-        $actor = (int) $this->account()['id'];
-        (new DocumentModel())->deleteWithFiles($id, null, static function () use ($id, $project, $actor): bool {
+        $account = $this->account();
+        if (Deadline::locked($project, $account)) {
+            return $this->overdueProject($id);
+        }
+        if ($this->hasLockedTasks($id, $account)) {
+            return redirect()->to(site_url('projects/' . $id), 303)
+                ->with('error', 'Only an administrator can delete a project containing overdue tasks.');
+        }
+        $deleted = (new DocumentModel())->deleteWithFiles($id, null, function (array $current) use ($id, $project, $account): ?bool {
+            if (Deadline::locked($current, $account) || $this->hasLockedTasks($id, $account)) {
+                return null;
+            }
             if (!(new ProjectModel())->delete($id)) {
                 return false;
             }
-            (new ActivityModel())->record($actor, 'project_deleted', 'project', $id, 'Deleted project ' . $project['title']);
+            (new ActivityModel())->record((int) $account['id'], 'project_deleted', 'project', $id, 'Deleted project ' . $project['title']);
 
             return true;
         });
+        if (!$deleted) {
+            return redirect()->to(site_url('projects/' . $id), 303)->with('error', 'The project changed. Review its deadlines before deleting.');
+        }
 
         return $this->nextPage('projects', 'Project and its tasks deleted.');
     }
@@ -117,7 +145,7 @@ class Projects extends BaseController
             $errors['assignee_id'] = 'Choose an existing assignee.';
         }
         if ($errors !== []) {
-            return $this->form($values + ($existing ?? []), $errors, 422);
+            return $this->form($values + ($existing ?? []), $errors, 422, $existing);
         }
 
         $values['due_date'] = $values['due_date'] === '' ? null : $values['due_date'];
@@ -125,7 +153,7 @@ class Projects extends BaseController
             $values['assignee_id'] = $values['assignee_id'] === '' ? null : (int) $values['assignee_id'];
         }
         $actor = (int) $account['id'];
-        $id = (new DocumentModel())->saveWithFiles($files, static function () use ($values, $existing, $actor): int|false|null {
+        $id = (new DocumentModel())->saveWithFiles($files, static function () use ($values, $existing, $actor, $account): int|false|null {
             $model = new ProjectModel();
             if ($existing === null) {
                 $id = $model->insert($values + ['owner_id' => $actor]);
@@ -133,8 +161,8 @@ class Projects extends BaseController
                 $description = 'Created project ';
             } else {
                 $id = (int) $existing['id'];
-                $status = $model->statusForUpdate($id) ?? throw PageNotFoundException::forPageNotFound();
-                if ($status === ProjectModel::COMPLETED) {
+                $current = $model->lockForUpdate($id) ?? throw PageNotFoundException::forPageNotFound();
+                if ($current['status'] === ProjectModel::COMPLETED || Deadline::locked($current, $account)) {
                     return null;
                 }
                 if (!$model->update($id, $values)) {
@@ -152,10 +180,13 @@ class Projects extends BaseController
         });
 
         if ($id === false) {
-            return $this->form($values + ($existing ?? []), ['documents' => 'Could not save the files. Please try again.'], 500);
+            return $this->form($values + ($existing ?? []), ['documents' => 'Could not save the files. Please try again.'], 500, $existing);
         }
         if ($id === null) {
-            return $this->completedProject((int) $existing['id']);
+            $projectId = (int) $existing['id'];
+
+            return $this->findProject($projectId)['status'] === ProjectModel::COMPLETED
+                ? $this->completedProject($projectId) : $this->overdueProject($projectId);
         }
 
         return $this->nextPage('projects/' . $id, $existing === null ? 'Project created.' : 'Project updated.');
@@ -177,12 +208,13 @@ class Projects extends BaseController
         return $project;
     }
 
-    private function form(array $project, array $errors = [], int $status = 200): ResponseInterface
+    private function form(array $project, array $errors = [], int $status = 200, ?array $currentItem = null): ResponseInterface
     {
         $account = $this->account();
         $assignees = $account['role'] === 'admin' ? (new UserModel())->assigneeOptions() : [];
 
         return $this->page('projects/form', compact('project', 'errors', 'assignees', 'account') + [
+            'currentItem' => $currentItem ?? (isset($project['id']) ? $project : null),
             'title' => isset($project['id']) ? 'Edit project' : 'New project',
             'documents' => isset($project['id']) ? (new DocumentModel())->forItem((int) $project['id']) : [],
             'section' => 'projects',

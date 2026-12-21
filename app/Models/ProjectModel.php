@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Libraries\Deadline;
 use CodeIgniter\Model;
 
 class ProjectModel extends Model
 {
     public const COMPLETED = 'completed';
+    public const OPEN_STATUSES = ['planned', 'active'];
     public const STATUSES = ['planned' => 'Planned', 'active' => 'In progress', self::COMPLETED => 'Completed', 'archived' => 'Archived'];
 
     protected $table = 'ptms_projects';
@@ -35,7 +37,7 @@ class ProjectModel extends Model
     public function dueForReminder(string $today, bool $todayOnly = false): array
     {
         return $this->select('id, owner_id, assignee_id, title, status, due_date')
-            ->whereIn('status', ['planned', 'active'])
+            ->whereIn('status', self::OPEN_STATUSES)
             ->where($todayOnly ? 'due_date' : 'due_date <=', $today)
             ->findAll();
     }
@@ -45,12 +47,11 @@ class ProjectModel extends Model
         return $account['role'] === 'admin' || (int) $project['owner_id'] === (int) $account['id'];
     }
 
-    public function statusForUpdate(int $id): ?string
+    public function lockForUpdate(int $id): ?array
     {
         $table = $this->db->protectIdentifiers($this->table, true);
-        $project = $this->db->query("SELECT status FROM {$table} WHERE id = ? FOR UPDATE", [$id])->getRowArray();
 
-        return $project['status'] ?? null;
+        return $this->db->query("SELECT id, owner_id, status, due_date FROM {$table} WHERE id = ? FOR UPDATE", [$id])->getRowArray();
     }
 
     public function filtered(string $query, string $status): self
@@ -58,7 +59,10 @@ class ProjectModel extends Model
         if ($query !== '') {
             $this->groupStart()->like('ptms_projects.title', $query)->orLike('ptms_projects.description', $query)->groupEnd();
         }
-        if (isset(self::STATUSES[$status])) {
+        if ($status === 'overdue') {
+            $this->whereIn('ptms_projects.status', self::OPEN_STATUSES)
+                ->where('ptms_projects.due_date <', Deadline::today());
+        } elseif (isset(self::STATUSES[$status])) {
             $this->where('ptms_projects.status', $status);
         }
 
