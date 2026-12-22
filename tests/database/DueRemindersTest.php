@@ -77,7 +77,8 @@ final class DueRemindersTest extends TestCase
             (2, 2, 'Closed parent', 2, 'todo', 'low', '2026-12-19'),
             (3, 3, 'Archived parent', 2, 'todo', 'normal', '2026-12-19'),
             (4, 1, 'Future', 2, 'todo', 'normal', '2026-12-20'),
-            (5, 1, 'Undated', 2, 'todo', 'normal', NULL)");
+            (5, 1, 'Undated', 2, 'todo', 'normal', NULL),
+            (6, 1, 'Reviewed', 2, 'closed', 'high', '2026-12-19')");
 
         self::assertSame([], (new DueReminders($this->db, $this->mail))->pendingToday('2026-12-19'));
         $this->assertRun(0, 0);
@@ -251,10 +252,40 @@ final class DueRemindersTest extends TestCase
         foreach (['subject', 'plainMessage', 'htmlMessage'] as $part) {
             self::assertStringContainsString('alex02', $assignment[$part]);
             self::assertStringNotContainsString('alex01', $assignment[$part]);
-        }
-        foreach (['subject', 'plainMessage'] as $part) {
             self::assertStringContainsString('alex01', $completion[$part]);
             self::assertStringNotContainsString('alex02', $completion[$part]);
+        }
+    }
+
+    public function testCompletionEmailShowsWhoMarkedTheTaskDoneAndLinksToTheTask(): void
+    {
+        $owner = (new UserModel($this->db))->managementRecord(1);
+        $task = [
+            'id' => 8,
+            'title' => 'Review <draft> & notes',
+            'project_title' => 'Research & Design',
+            'status' => 'in_progress',
+            'assignee_name' => 'Assignee',
+        ];
+        $this->mail->sendTaskCompletion($owner, $task, 'Alex & Sam');
+
+        self::assertCount(1, $this->mail->messages);
+        $mail = $this->mail->messages[0];
+        self::assertSame('PTMS [alex01] - Task completed', $mail['subject']);
+        self::assertSame('owner@example.test', $mail['recipient']);
+        self::assertStringContainsString('Review &lt;draft&gt; &amp; notes', $mail['htmlMessage']);
+        self::assertStringContainsString('Research &amp; Design', $mail['htmlMessage']);
+        self::assertStringContainsString('Alex &amp; Sam', $mail['htmlMessage']);
+        self::assertStringNotContainsString('<draft>', $mail['htmlMessage']);
+        self::assertStringContainsString('href="' . esc(site_url('tasks/8')) . '"', $mail['htmlMessage']);
+        self::assertMatchesRegularExpression('/Review\s+task/', $mail['htmlMessage']);
+        self::assertStringContainsString($task['title'], $mail['plainMessage']);
+        self::assertStringContainsString($task['project_title'], $mail['plainMessage']);
+        self::assertStringContainsString('Alex & Sam', $mail['plainMessage']);
+        self::assertStringContainsString(site_url('tasks/8'), $mail['plainMessage']);
+        foreach (['plainMessage', 'htmlMessage'] as $part) {
+            self::assertStringNotContainsString('In progress', $mail[$part]);
+            self::assertStringNotContainsString('Assignee', $mail[$part]);
         }
     }
 

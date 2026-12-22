@@ -10,6 +10,8 @@
     const initiallyLocked = thread.dataset.locked === '1';
     let locked = initiallyLocked;
     const editStatus = document.querySelector('[data-edit-status]');
+    const editForm = editStatus?.form;
+    const updateSelect = form.elements.status;
     const token = form.querySelector('input[type="hidden"]');
     let timer;
     let pendingRead;
@@ -18,6 +20,42 @@
     function showError(text) {
         error.textContent = text;
         error.hidden = !text;
+    }
+
+    function showSubmitAction() {
+        submit.textContent = updateSelect.value === 'closed' ? 'Close task' : 'Post update';
+        if (editForm) {
+            editForm.querySelector('button[type="submit"]').textContent =
+                editStatus.value === 'closed' ? 'Close task' : 'Save changes';
+        }
+    }
+
+    function syncReview(data) {
+        const closed = data.status === 'closed';
+        controls.hidden = closed;
+        lockNotice.hidden = !locked || closed;
+        if (editForm) {
+            editForm.hidden = closed;
+        }
+        document.querySelectorAll('[data-closed-notice]').forEach((notice) => {
+            notice.hidden = !closed;
+        });
+        document.querySelectorAll('[data-close-hint]').forEach((hint) => {
+            hint.hidden = !data.canClose;
+        });
+        for (const select of [updateSelect, editStatus]) {
+            if (!select) continue;
+            const option = select.querySelector('option[value="closed"]');
+            if (data.canClose && !option) {
+                select.add(new Option('Closed', 'closed'));
+            } else if (!data.canClose && option) {
+                if (option.selected) {
+                    select.value = select === editStatus ? data.status : '';
+                }
+                option.remove();
+            }
+        }
+        showSubmitAction();
     }
 
     function updateStatus(data) {
@@ -31,14 +69,12 @@
             }
             thread.dataset.locked = locked ? '1' : '0';
             controls.disabled = locked;
-            lockNotice.hidden = !locked;
             if (locked) {
                 document.querySelector('[data-delete-task] dialog[open]')?.close();
             }
             document.querySelectorAll('[data-edit-task], [data-delete-task]').forEach((element) => {
                 element.hidden = locked;
             });
-            const editForm = document.querySelector('[data-task-edit-form]');
             if (editForm) {
                 for (const field of editForm.elements) {
                     field.disabled = locked;
@@ -68,6 +104,7 @@
             }
             original.value = data.status;
         }
+        syncReview(data);
         thread.dataset.status = data.status;
     }
 
@@ -91,7 +128,11 @@
 
     function setPosting(busy) {
         form.setAttribute('aria-busy', String(busy));
-        submit.textContent = busy ? 'Posting…' : 'Post update';
+        if (busy) {
+            submit.textContent = updateSelect.value === 'closed' ? 'Closing…' : 'Posting…';
+        } else {
+            showSubmitAction();
+        }
         controls.disabled = busy || locked;
     }
 
@@ -160,7 +201,7 @@
         } finally {
             if (posting) {
                 setPosting(false);
-                form.elements.message.focus({ preventScroll: true });
+                if (!locked) form.elements.message.focus({ preventScroll: true });
             } else {
                 pendingRead = null;
             }
@@ -173,6 +214,9 @@
         }
     }
 
+    updateSelect.addEventListener('change', showSubmitAction);
+    editStatus?.addEventListener('change', showSubmitAction);
+    showSubmitAction();
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         sync('post');

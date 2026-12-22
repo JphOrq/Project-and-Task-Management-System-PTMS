@@ -1,4 +1,9 @@
-<?php use App\Models\TaskModel; ?>
+<?php
+use App\Models\TaskModel;
+
+$closed = $task['status'] === TaskModel::CLOSED;
+$statuses = $canClose ? TaskModel::STATUSES : TaskModel::PROGRESS_STATUSES;
+?>
 <section class="panel task-updates" id="task-updates" aria-labelledby="updates-heading"
     data-feed="<?= esc(site_url('tasks/' . $task['id'] . '/updates')) ?>"
     data-status="<?= esc($task['status']) ?>" data-locked="<?= $locked ? '1' : '0' ?>">
@@ -9,7 +14,10 @@
             <?= view('components/deadline_status', ['item' => $task, 'marker' => 'conversation'], ['saveData' => false]) ?>
         </div>
     </div>
-    <p class="deadline-notice" data-lock-notice<?= $locked ? '' : ' hidden' ?>>
+    <p class="notice notice-success" data-closed-notice role="status"<?= $closed ? '' : ' hidden' ?>>
+        This task is closed. You can still read the conversation and download files.
+    </p>
+    <p class="deadline-notice" data-lock-notice<?= $locked && !$closed ? '' : ' hidden' ?>>
         This task is overdue. You can read messages and download files. Ask an administrator to extend the due date to
         resume updates.
     </p>
@@ -33,8 +41,14 @@
         <?= csrf_field() ?>
         <div class="notice notice-error" role="alert" data-update-error<?= $updateErrors === [] ? ' hidden' : '' ?>>
             <?= esc(implode(' ', $updateErrors)) ?></div>
-        <fieldset data-update-controls<?= $locked ? ' disabled' : '' ?>>
+        <fieldset data-update-controls<?= $locked ? ' disabled' : '' ?><?= $closed ? ' hidden' : '' ?>>
             <legend class="sr-only">Post a task update</legend>
+            <?php if ($account['role'] === 'admin'): ?>
+                <p class="deadline-notice" data-close-hint<?= $canClose ? '' : ' hidden' ?>>
+                    After review, select <strong>Closed</strong> to make this task permanently read-only for everyone.
+                    It will still count as Done.
+                </p>
+            <?php endif ?>
             <label>
                 <span class="sr-only">Message</span>
                 <textarea name="message" rows="3" maxlength="2000"
@@ -52,7 +66,7 @@
                         <span class="sr-only">Change task status</span>
                         <select name="status">
                             <option value="">Keep current status</option>
-                            <?php foreach (TaskModel::STATUSES as $value => $label): ?>
+                            <?php foreach ($statuses as $value => $label): ?>
                                 <option value="<?= esc($value) ?>" <?= ($draft['status'] ?? '') === $value ? ' selected' : '' ?>>
                                     <?= esc($label) ?>
                                 </option>

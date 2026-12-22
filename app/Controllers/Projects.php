@@ -90,8 +90,16 @@ class Projects extends BaseController
 
     private function hasLockedTasks(int $id, array $account): bool
     {
-        return $account['role'] !== 'admin'
-            && (new TaskModel())->where('project_id', $id)->overdue()->countAllResults() > 0;
+        if ($account['role'] === 'admin') {
+            return false;
+        }
+        $tasks = new TaskModel();
+        $tasks->where('project_id', $id)->groupStart()
+            ->where('ptms_tasks.status', TaskModel::CLOSED)
+            ->orGroupStart()->overdue()->groupEnd()
+            ->groupEnd();
+
+        return $tasks->countAllResults() > 0;
     }
 
     public function delete(int $id): ResponseInterface
@@ -103,7 +111,7 @@ class Projects extends BaseController
         }
         if ($this->hasLockedTasks($id, $account)) {
             return redirect()->to(site_url('projects/' . $id), 303)
-                ->with('error', 'Only an administrator can delete a project containing overdue tasks.');
+                ->with('error', 'Only an administrator can delete a project containing overdue or closed tasks.');
         }
         $deleted = (new DocumentModel())->deleteWithFiles($id, null, function (array $current) use ($id, $project, $account): ?bool {
             if (Deadline::locked($current, $account) || $this->hasLockedTasks($id, $account)) {
@@ -117,7 +125,7 @@ class Projects extends BaseController
             return true;
         });
         if (!$deleted) {
-            return redirect()->to(site_url('projects/' . $id), 303)->with('error', 'The project changed. Review its deadlines before deleting.');
+            return redirect()->to(site_url('projects/' . $id), 303)->with('error', 'The project changed. Review its tasks and deadlines before deleting.');
         }
 
         return $this->nextPage('projects', 'Project and its tasks deleted.');

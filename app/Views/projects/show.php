@@ -59,7 +59,7 @@
     <?= $pager->links() ?>
 </section>
 <?php if ($canManage && !$locked && $deleteLocked): ?>
-    <p class="deadline-notice">Only an administrator can delete this project while it has overdue tasks.</p>
+    <p class="deadline-notice">Only an administrator can delete a project containing overdue or closed tasks.</p>
 <?php elseif ($canManage && !$locked): ?>
     <?= view('components/delete_dialog', [
         'itemType' => 'project',

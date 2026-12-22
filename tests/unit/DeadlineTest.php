@@ -27,7 +27,7 @@ final class DeadlineTest extends TestCase
 
     public function testClosedWorkKeepsItsStatusAfterTheDueDate(): void
     {
-        foreach (['completed' => 'Completed', 'archived' => 'Archived', 'done' => 'Done'] as $status => $label) {
+        foreach (['completed' => 'Completed', 'archived' => 'Archived', 'done' => 'Done', 'closed' => 'Closed'] as $status => $label) {
             $item = ['status' => $status, 'due_date' => '2001-01-01'];
             self::assertFalse(Deadline::isOverdue($item));
             self::assertSame($label, Deadline::label($item));

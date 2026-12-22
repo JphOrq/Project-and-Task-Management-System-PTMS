@@ -1540,11 +1540,22 @@ td:first-child {
 }
 
 .status-completed,
-.status-done {
+.status-done,
+.status-closed {
     color: var(--success);
     background: var(--success-bg);
 }
 
+.status-closed::before {
+    content: "";
+    display: inline-block;
+    width: .76em;
+    height: .6em;
+    margin-right: .4em;
+    border-radius: .13em;
+    background: currentColor;
+    box-shadow: 0 -.32em 0 -.15em var(--success-bg), 0 -.39em 0 -.07em currentColor;
+}
 .status-planned {
     color: var(--warning);
     background: var(--warning-bg);

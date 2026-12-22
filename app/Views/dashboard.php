@@ -38,7 +38,7 @@ $progressMax = max(1, $totalTasks);
             <h2>Task breakdown</h2>
         </div>
         <div class="progress-list">
-            <?php foreach (\App\Models\TaskModel::STATUSES as $status => $label): ?>
+            <?php foreach (\App\Models\TaskModel::PROGRESS_STATUSES as $status => $label): ?>
                 <label><?= esc($label) ?><strong><?= esc($taskCounts[$status]) ?></strong>
                     <progress value="<?= esc($taskCounts[$status]) ?>" max="<?= esc($progressMax) ?>"></progress>
                 </label>

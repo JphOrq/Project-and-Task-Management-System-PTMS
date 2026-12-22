@@ -94,14 +94,43 @@ class Notifications
         return $this->sendHtml($assignee['email'], $this->workSubject($username, 'New task assignment'), $html, $plain);
     }
 
-    public function sendTaskCompletion(array $owner, array $task): bool
+    public function sendTaskCompletion(array $owner, array $task, ?string $completedBy = null): bool
     {
-        $url = site_url('tasks/' . $task['id']);
-        $subject = $this->workSubject($owner['username'], 'Task completed');
-        $message = "Hi {$owner['name']},\n\nThe task \"{$task['title']}\" is complete.\n\n"
-            . "Sign in to PTMS as {$owner['username']} to review it.\n{$url}";
+        $name = $owner['name'];
+        $username = $owner['username'];
+        $taskId = $task['id'];
+        $title = $task['title'];
+        $projectTitle = $task['project_title'] ?? null;
+        $url = site_url('tasks/' . $taskId);
+        $subject = $this->workSubject($username, 'Task completed');
 
-        return $this->send($owner['email'], $subject, $message);
+        $html = view('emails/task_completion', compact(
+            'name',
+            'username',
+            'taskId',
+            'title',
+            'projectTitle',
+            'completedBy',
+            'url'
+        ), ['saveData' => false, 'debug' => false]);
+
+        $project = $projectTitle === null ? '' : " in {$projectTitle}";
+        $summary = $completedBy === null
+            ? "Task #{$taskId} is complete."
+            : "{$completedBy} marked task #{$taskId} as done.";
+        $plain = <<<TEXT
+        Hi {$name},
+
+        {$summary}
+        "{$title}"{$project}
+
+        Sign in to PTMS as {$username} to review the task.
+        {$url}
+
+        This is an automated email from PTMS. Please do not reply.
+        TEXT;
+
+        return $this->sendHtml($owner['email'], $subject, $html, $plain);
     }
 
     public function send(string $recipient, string $subject, string $message): bool

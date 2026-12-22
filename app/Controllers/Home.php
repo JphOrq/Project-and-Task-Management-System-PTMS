@@ -26,14 +26,15 @@ class Home extends BaseController
 
         $tasks = (new TaskModel())->withContext()->visibleTo($account)
             ->orderBy('ptms_tasks.updated_at', 'DESC')->orderBy('ptms_tasks.id', 'DESC')->findAll(6);
-        $taskCounts = array_fill_keys(array_keys(TaskModel::STATUSES), 0);
+        $taskCounts = array_fill_keys(array_keys(TaskModel::PROGRESS_STATUSES), 0);
         $summary = db_connect()->newQuery()->fromSubquery(
             (new TaskModel())->withContext()->visibleTo($account)->builder(),
             'visible_tasks',
         )->select('status, COUNT(*) AS task_count', false)->groupBy('status')->get()->getResultArray();
         foreach ($summary as $row) {
-            if (isset($taskCounts[$row['status']])) {
-                $taskCounts[$row['status']] = (int) $row['task_count'];
+            $status = $row['status'] === TaskModel::CLOSED ? 'done' : $row['status'];
+            if (isset($taskCounts[$status])) {
+                $taskCounts[$status] += (int) $row['task_count'];
             }
         }
         $overdue = (new TaskModel())->withContext()->visibleTo($account)->overdue()->countAllResults();

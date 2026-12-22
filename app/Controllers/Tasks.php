@@ -17,10 +17,12 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 class Tasks extends BaseController
 {
+    private const CLOSE_ERROR = 'Only an administrator can close a task already marked Done.';
+
     private const RULES = [
         'title' => 'required|max_length[150]',
         'description' => 'permit_empty|max_length[4000]',
-        'status' => 'required|in_list[todo,in_progress,done]',
+        'status' => 'required|in_list[todo,in_progress,done,closed]',
         'priority' => 'required|in_list[low,normal,high]',
         'due_date' => 'permit_empty|valid_date[Y-m-d]',
         'assignee_id' => 'permit_empty|is_natural_no_zero|max_length[10]',
@@ -50,14 +52,16 @@ class Tasks extends BaseController
     private function taskPage(array $task, array $updateErrors = [], array $draft = [], int $code = 200): ResponseInterface
     {
         $id = (int) $task['id'];
+        $account = $this->account();
 
         return $this->page('tasks/show', compact('task', 'updateErrors', 'draft') + [
-            'canEdit' => $this->canEdit($task),
-            'locked' => Deadline::locked($task, $this->account()),
+            'canEdit' => ProjectModel::canManage($task, $account),
+            'canClose' => TaskModel::canClose($task, $account),
+            'locked' => TaskModel::locked($task, $account),
             'title' => $task['title'],
             'section' => 'tasks',
             'documents' => (new DocumentModel())->forItem((int) $task['project_id'], $id),
-            'viewerId' => (int) $this->account()['id'],
+            'viewerId' => (int) $account['id'],
         ] + (new TaskUpdateModel())->history($id), $code);
     }
 
@@ -76,7 +80,8 @@ class Tasks extends BaseController
             'label' => Deadline::label($task),
             'dueDate' => $task['due_date'],
             'overdue' => Deadline::isOverdue($task),
-            'locked' => Deadline::locked($task, $account),
+            'locked' => TaskModel::locked($task, $account),
+            'canClose' => TaskModel::canClose($task, $account),
         ];
     }
 
@@ -95,9 +100,11 @@ class Tasks extends BaseController
         ] + $this->taskState($task, $account));
     }
 
-    private function overdueTask(array $task): ResponseInterface
+    private function lockedTask(array $task): ResponseInterface
     {
-        $message = 'This task is overdue. Ask an administrator to extend its due date.';
+        $message = $task['status'] === TaskModel::CLOSED
+            ? 'This task is closed and can no longer be changed.'
+            : 'This task is overdue. Ask an administrator to extend its due date.';
         if ($this->request->isAJAX()) {
             return $this->response->noCache()->setStatusCode(403)->setHeader('X-CSRF-TOKEN', csrf_hash())
                 ->setJSON(['error' => $message] + $this->taskState($task, $this->account()));
@@ -132,8 +139,8 @@ class Tasks extends BaseController
     public function edit(int $id): ResponseInterface
     {
         $task = $this->editableTask($id);
-        if (Deadline::locked($task, $this->account())) {
-            return $this->overdueTask($task);
+        if (TaskModel::locked($task, $this->account())) {
+            return $this->lockedTask($task);
         }
 
         return $this->form($this->findProject((int) $task['project_id']), $task);
@@ -142,8 +149,8 @@ class Tasks extends BaseController
     public function update(int $id): ResponseInterface
     {
         $task = $this->editableTask($id);
-        if (Deadline::locked($task, $this->account())) {
-            return $this->overdueTask($task);
+        if (TaskModel::locked($task, $this->account())) {
+            return $this->lockedTask($task);
         }
 
         return $this->save($this->findProject((int) $task['project_id']), $task);
@@ -153,10 +160,13 @@ class Tasks extends BaseController
     {
         $task = $this->findTask($id);
         $account = $this->account();
-        if (Deadline::locked($task, $account)) {
-            return $this->overdueTask($task);
+        if (TaskModel::locked($task, $account)) {
+            return $this->lockedTask($task);
         }
         $status = $this->input('status');
+        if ($status === TaskModel::CLOSED && !TaskModel::canClose($task, $account)) {
+            return $this->updateError($task, ['status' => self::CLOSE_ERROR], $account['role'] === 'admin' ? 422 : 403);
+        }
         $message = $this->input('message');
         $files = SupportingDocuments::fromRequest($this->request);
         $errors = [];
@@ -174,7 +184,7 @@ class Tasks extends BaseController
         }
         $files = array_filter($files, static fn($file) => $file->getError() !== UPLOAD_ERR_NO_FILE);
         $actor = (int) $account['id'];
-        $canEdit = $this->canEdit($task);
+        $canEdit = ProjectModel::canManage($task, $account);
         $projectId = (int) $task['project_id'];
         $changed = false;
         $save = static function () use ($id, $projectId, $canEdit, $actor, $account, $status, $message, $files, &$changed): int|false|null {
@@ -183,7 +193,10 @@ class Tasks extends BaseController
             if ($current === null || (!$canEdit && (int) $current['assignee_id'] !== $actor)) {
                 throw PageNotFoundException::forPageNotFound();
             }
-            if (Deadline::locked($current, $account)) {
+            if (
+                TaskModel::locked($current, $account)
+                || ($status === TaskModel::CLOSED && !TaskModel::canClose($current, $account))
+            ) {
                 return null;
             }
             $changed = $status !== '' && $status !== $current['status'];
@@ -193,12 +206,17 @@ class Tasks extends BaseController
             if ($changed && !$model->update($id, ['status' => $status])) {
                 return false;
             }
+            $description = match (true) {
+                $status === TaskModel::CLOSED => 'Closed task ',
+                $changed => 'Changed status for ',
+                default => 'Posted an update on ',
+            };
             (new ActivityModel())->record(
                 $actor,
                 $changed ? 'task_status' : 'task_update',
                 'task',
                 $id,
-                ($changed ? 'Changed status for ' : 'Posted an update on ') . $current['title']
+                $description . $current['title']
             );
 
             return (new TaskUpdateModel())->record($projectId, $id, $actor, $message, $changed ? $status : null);
@@ -209,20 +227,23 @@ class Tasks extends BaseController
         }
         if ($result === null) {
             $task = $this->findTask($id);
-            if (Deadline::locked($task, $account)) {
-                return $this->overdueTask($task);
+            if (TaskModel::locked($task, $account)) {
+                return $this->lockedTask($task);
+            }
+            if ($status === TaskModel::CLOSED) {
+                return $this->updateError($task, ['status' => 'This task changed. Review it again before closing.'], 409);
             }
             return $this->updateError($task, ['message' => 'Write a message, attach a file, or choose a different status.']);
         }
         if ($changed && $status === 'done') {
-            $this->notifyCompletion($task, $actor);
+            $this->notifyCompletion($task, $account);
         }
         if ($this->request->isAJAX()) {
             return $this->feed($this->findTask($id), $account, max(0, (int) $this->input('after')))
                 ->setHeader('X-CSRF-TOKEN', csrf_hash());
         }
 
-        return $this->nextPage('tasks/' . $id . '#task-updates', 'Update posted.');
+        return $this->nextPage('tasks/' . $id . '#task-updates', $status === TaskModel::CLOSED ? 'Task closed.' : 'Update posted.');
     }
 
     private function updateError(array $task, array $errors, int $code = 422): ResponseInterface
@@ -239,11 +260,11 @@ class Tasks extends BaseController
     {
         $task = $this->editableTask($id);
         $account = $this->account();
-        if (Deadline::locked($task, $account)) {
-            return $this->overdueTask($task);
+        if (TaskModel::locked($task, $account)) {
+            return $this->lockedTask($task);
         }
         $delete = static function (array $current) use ($id, $account): ?bool {
-            if (Deadline::locked($current, $account)) {
+            if (TaskModel::locked($current, $account)) {
                 return null;
             }
             if (!(new TaskModel())->delete($id)) {
@@ -254,7 +275,7 @@ class Tasks extends BaseController
             return true;
         };
         if (!(new DocumentModel())->deleteWithFiles((int) $task['project_id'], $id, $delete)) {
-            return $this->overdueTask($this->findTask($id));
+            return $this->lockedTask($this->findTask($id));
         }
 
         return $this->nextPage('projects/' . $task['project_id'], 'Task deleted.');
@@ -267,8 +288,13 @@ class Tasks extends BaseController
             $values[$field] = $this->input($field);
         }
         $errors = $this->validationErrors($values, self::RULES);
+        $account = $this->account();
+        $closing = $values['status'] === TaskModel::CLOSED;
+        if ($closing && !TaskModel::canClose($existing, $account)) {
+            $errors['status'] = self::CLOSE_ERROR;
+        }
         $opening = $existing === null ? $this->input('opening_message') : '';
-        $keepStatus = $existing !== null && $values['status'] === $this->input('original_status');
+        $keepStatus = !$closing && $existing !== null && $values['status'] === $this->input('original_status');
         if (mb_strlen($opening) > 2000) {
             $errors['opening_message'] = 'Keep your opening message to 2,000 characters or fewer.';
         }
@@ -292,10 +318,9 @@ class Tasks extends BaseController
 
         $values['due_date'] = $values['due_date'] === '' ? null : $values['due_date'];
         $values['assignee_id'] = $assignee === null ? null : (int) $assignee['id'];
-        $account = $this->account();
         $actor = (int) $account['id'];
         $completed = false;
-        $save = static function () use ($project, $values, $existing, $account, $actor, $opening, $keepStatus, &$completed): int|false|null {
+        $save = static function () use ($project, $values, $existing, $account, $actor, $opening, $keepStatus, $closing, &$completed): int|false|null {
             $model = new TaskModel();
             $projectId = (int) $project['id'];
             $changed = false;
@@ -310,7 +335,7 @@ class Tasks extends BaseController
             } else {
                 $id = (int) $existing['id'];
                 $current = $model->lockForUpdate($id) ?? throw PageNotFoundException::forPageNotFound();
-                if (Deadline::locked($current, $account)) {
+                if (TaskModel::locked($current, $account) || ($closing && !TaskModel::canClose($current, $account))) {
                     return null;
                 }
                 // A metadata edit must not undo an update posted while the form was open.
@@ -322,7 +347,7 @@ class Tasks extends BaseController
                     return false;
                 }
                 $action = 'task_updated';
-                $description = 'Updated task ';
+                $description = $closing ? 'Closed task ' : 'Updated task ';
             }
             if ($id === false) {
                 return false;
@@ -345,7 +370,13 @@ class Tasks extends BaseController
         }
         if ($id === null) {
             if ($existing !== null) {
-                return $this->overdueTask($this->findTask((int) $existing['id']));
+                $task = $this->findTask((int) $existing['id']);
+                if (TaskModel::locked($task, $account)) {
+                    return $this->lockedTask($task);
+                }
+
+                return redirect()->to(site_url('tasks/' . $task['id']), 303)
+                    ->with('error', 'This task changed. Review it again before closing.');
             }
             $projectId = (int) $project['id'];
 
@@ -353,7 +384,11 @@ class Tasks extends BaseController
                 ? $this->completedProject($projectId) : $this->overdueProject($projectId);
         }
 
-        $notice = $existing === null ? 'Task created.' : 'Task updated.';
+        $notice = match (true) {
+            $closing => 'Task closed.',
+            $existing === null => 'Task created.',
+            default => 'Task updated.',
+        };
         if (
             $assignee !== null && $values['assignee_id'] !== $actor
             && $values['assignee_id'] !== (int) ($existing['assignee_id'] ?? 0)
@@ -367,20 +402,24 @@ class Tasks extends BaseController
             $notice .= $sent ? ' Assignment email sent.' : ' Assignment email could not be sent.';
         }
         if ($completed) {
-            $this->notifyCompletion($values + ['id' => $id, 'owner_id' => $project['owner_id']], $actor);
+            $this->notifyCompletion($values + [
+                'id' => $id,
+                'owner_id' => $project['owner_id'],
+                'project_title' => $project['title'],
+            ], $account);
         }
 
         return $this->nextPage('tasks/' . $id, $notice);
     }
 
-    private function notifyCompletion(array $task, int $actor): void
+    private function notifyCompletion(array $task, array $account): void
     {
-        if ((int) $task['owner_id'] === $actor) {
+        if ((int) $task['owner_id'] === (int) $account['id']) {
             return;
         }
         $owner = (new UserModel())->managementRecord((int) $task['owner_id']);
         if ($owner !== null) {
-            (new Notifications())->sendTaskCompletion($owner, $task);
+            (new Notifications())->sendTaskCompletion($owner, $task, $account['name']);
         }
     }
 
@@ -393,16 +432,11 @@ class Tasks extends BaseController
     private function editableTask(int $id): array
     {
         $task = $this->findTask($id);
-        if (!$this->canEdit($task)) {
+        if (!ProjectModel::canManage($task, $this->account())) {
             throw PageNotFoundException::forPageNotFound();
         }
 
         return $task;
-    }
-
-    private function canEdit(array $task): bool
-    {
-        return ProjectModel::canManage($task, $this->account());
     }
 
     private function findProject(int $id): array
@@ -417,15 +451,18 @@ class Tasks extends BaseController
 
     private function form(array $project, array $task, array $errors = [], int $status = 200, ?array $currentItem = null): ResponseInterface
     {
+        $currentItem ??= isset($task['id']) ? $task : null;
+        $account = $this->account();
         $assignees = (new UserModel())->assigneeOptions();
         $conversation = isset($task['id']) ? (new TaskUpdateModel())->history((int) $task['id']) + [
-            'viewerId' => (int) $this->account()['id'],
+            'viewerId' => (int) $account['id'],
             'updateErrors' => [],
             'draft' => [],
         ] : [];
 
         return $this->page('tasks/form', compact('project', 'task', 'errors', 'assignees') + [
-            'currentItem' => $currentItem ?? (isset($task['id']) ? $task : null),
+            'currentItem' => $currentItem,
+            'canClose' => TaskModel::canClose($currentItem, $account),
             'title' => isset($task['id']) ? 'Edit task' : 'New task',
             'documents' => isset($task['id']) ? (new DocumentModel())->forItem((int) $project['id'], (int) $task['id']) : [],
             'section' => 'tasks',

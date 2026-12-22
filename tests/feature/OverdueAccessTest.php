@@ -28,7 +28,8 @@ final class OverdueAccessTest extends CIUnitTestCase
         $db->query("CREATE TABLE {$tasks} (id INTEGER PRIMARY KEY, title, project_id INTEGER, assignee_id INTEGER,
             description DEFAULT '', status DEFAULT 'todo', priority DEFAULT 'normal', due_date,
             created_at DEFAULT CURRENT_TIMESTAMP, updated_at DEFAULT CURRENT_TIMESTAMP)");
-        $db->query('CREATE TABLE ' . $db->prefixTable('ptms_task_updates') . ' (id, project_id, task_id, author_id, message, status, created_at)');
+        $db->query('CREATE TABLE ' . $db->prefixTable('ptms_task_updates') . ' (id INTEGER PRIMARY KEY, project_id, task_id, author_id, message, status, created_at)');
+        $db->query('CREATE TABLE ' . $db->prefixTable('ptms_activity') . ' (id INTEGER PRIMARY KEY, actor_id, action, subject_type, subject_id, description, created_at)');
         $db->query('CREATE TABLE ' . $db->prefixTable('ptms_documents') . ' (id, project_id, task_id, task_update_id, original_name, size_bytes)');
         $today = Deadline::today();
         $past = (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d');
@@ -61,6 +62,126 @@ final class OverdueAccessTest extends CIUnitTestCase
     {
         $response->assertRedirectTo(site_url($detail));
         $response->assertSessionHas('error');
+    }
+
+    private function assertUploadLocked(): void
+    {
+        // Access must be checked before validating or storing an upload.
+        service('superglobals')->setFilesArray([
+            'documents' => [
+                'name' => ['notes.pdf'],
+                'tmp_name' => [''],
+                'size' => [0],
+                'type' => ['application/pdf'],
+                'error' => [UPLOAD_ERR_PARTIAL],
+            ],
+        ]);
+        try {
+            $this->post('tasks/1/status', [csrf_token() => csrf_hash()])->assertStatus(403);
+        } finally {
+            service('superglobals')->setFilesArray([]);
+        }
+    }
+
+    public function testOnlyAnAdminCanCloseADoneTaskInTheConversation(): void
+    {
+        // The member owns the project, so marking the task done sends no email.
+        $this->signIn(1);
+        $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
+        $this->post('tasks/2/status', [csrf_token() => csrf_hash(), 'status' => 'done'])
+            ->assertJSONFragment(['status' => 'done', 'locked' => false, 'canClose' => false]);
+        foreach ([1, 2] as $id) {
+            $this->signIn($id);
+            self::assertFalse($this->get('tasks/2')->seeXPath('//select[@name="status"]/option[@value="closed"]'));
+            $this->post('tasks/2/status', [csrf_token() => csrf_hash(), 'status' => 'closed'])->assertStatus(403);
+        }
+
+        $this->signIn(3);
+        self::assertTrue($this->get('tasks/2')->seeXPath('//select[@name="status"]/option[@value="closed"]'));
+        $this->get('tasks/2/updates')->assertJSONFragment(['canClose' => true]);
+        $this->post('tasks/2/status', [csrf_token() => csrf_hash(), 'status' => 'closed'])
+            ->assertJSONFragment(['status' => 'closed', 'locked' => true, 'canClose' => false]);
+        $updates = db_connect()->table('ptms_task_updates')->orderBy('id')->get()->getResultArray();
+        self::assertSame(['done', 'closed'], array_column($updates, 'status'));
+    }
+
+    public function testNoOneCanSkipDoneOrCreateAClosedTask(): void
+    {
+        $this->signIn(3);
+        $fields = ['title' => 'Changed', 'status' => 'closed', 'priority' => 'normal'];
+        foreach (['projects/1/tasks', 'tasks/2/update'] as $path) {
+            $response = $this->post($path, [csrf_token() => csrf_hash(), 'original_status' => 'done'] + $fields);
+            self::assertContains($response->response()->getStatusCode(), [403, 422]);
+        }
+        self::assertFalse($this->get('tasks/2')->seeXPath('//select[@name="status"]/option[@value="closed"]'));
+        $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->post('tasks/2/status', [csrf_token() => csrf_hash(), 'status' => 'closed'])->assertStatus(422);
+        self::assertSame(2, db_connect()->table('ptms_tasks')->where('status', 'todo')->countAllResults());
+        self::assertSame(2, db_connect()->table('ptms_tasks')->countAllResults());
+        self::assertSame(0, db_connect()->table('ptms_task_updates')->countAllResults());
+    }
+
+    public function testAdminCanCloseFromEditAndDashboardCountsBothTasksAsDone(): void
+    {
+        db_connect()->table('ptms_tasks')->update(['status' => 'done']);
+        $fields = ['title' => 'Current task', 'status' => 'closed', 'priority' => 'normal', 'assignee_id' => '2'];
+        $option = '//select[@data-edit-status]/option[@value="closed"]';
+        $this->signIn(1);
+        self::assertFalse($this->get('tasks/2/edit')->seeXPath($option));
+        foreach (['done', 'closed'] as $original) {
+            $response = $this->post('tasks/2/update', [csrf_token() => csrf_hash(), 'original_status' => $original] + $fields);
+            self::assertContains($response->response()->getStatusCode(), [403, 422]);
+        }
+
+        $this->signIn(3);
+        self::assertTrue($this->get('tasks/2/edit')->seeXPath($option));
+        $this->post('tasks/2/update', [csrf_token() => csrf_hash(), 'original_status' => 'done'] + $fields)
+            ->assertRedirectTo(site_url('tasks/2'));
+        $this->get('tasks/2/updates')->assertJSONFragment(['status' => 'closed', 'locked' => true]);
+        $dashboard = $this->get('dashboard');
+        self::assertTrue($dashboard->seeXPath('//label[starts-with(normalize-space(.), "Done")]/progress[@value="2" and @max="2"]'));
+        self::assertFalse($dashboard->seeXPath('//label[starts-with(normalize-space(.), "Closed")]/progress'));
+        $done = $this->get('tasks', ['status' => 'done']);
+        $done->assertSee('Current task', 'a.item-link');
+        $done->assertSee('Late task', 'a.item-link');
+        $closed = $this->get('tasks', ['status' => 'closed']);
+        $closed->assertSee('Current task', 'a.item-link');
+        $closed->assertDontSee('Late task', 'a.item-link');
+    }
+
+    public function testClosedTaskIsReadOnlyForMembersAndAdmins(): void
+    {
+        db_connect()->table('ptms_tasks')->where('id', 1)->update(['status' => 'closed']);
+        $this->signIn(1);
+        $this->assertLocked($this->post('projects/1/delete', [csrf_token() => csrf_hash()]), 'projects/1');
+        foreach ([1, 2, 3] as $id) {
+            $this->signIn($id);
+            $page = $this->withHeaders([])->get('tasks/1');
+            $page->assertSee('Closed', 'span');
+            self::assertTrue($page->seeXPath('//fieldset[@disabled]//textarea[@name="message"]'));
+            self::assertTrue($page->seeXPath('//fieldset[@disabled]//input[@type="file"]'));
+            self::assertTrue($page->seeXPath('//*[@data-closed-notice and not(@hidden)]'));
+            if ($id !== 2) {
+                $this->assertLocked($this->get('tasks/1/edit'), 'tasks/1');
+                $this->assertLocked($this->post('tasks/1/update', [
+                    csrf_token() => csrf_hash(),
+                    'title' => 'Reopened',
+                    'status' => 'todo',
+                    'priority' => 'normal',
+                ]), 'tasks/1');
+                $this->assertLocked($this->post('tasks/1/delete', [csrf_token() => csrf_hash()]), 'tasks/1');
+            }
+            $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
+            foreach ([['message' => 'Blocked'], ['status' => 'in_progress']] as $update) {
+                $blocked = $this->post('tasks/1/status', [csrf_token() => csrf_hash()] + $update);
+                $blocked->assertStatus(403);
+                $blocked->assertJSONFragment(['status' => 'closed', 'locked' => true]);
+            }
+            $this->assertUploadLocked();
+        }
+        self::assertSame('closed', db_connect()->table('ptms_tasks')->where('id', 1)->get()->getRow()->status);
+        self::assertSame(0, db_connect()->table('ptms_task_updates')->countAllResults());
+        self::assertSame(0, db_connect()->table('ptms_documents')->countAllResults());
     }
 
     public function testOwnerCannotChangeAnOverdueProjectOrCreateTasksInIt(): void
@@ -146,18 +267,7 @@ final class OverdueAccessTest extends CIUnitTestCase
             $blocked = $this->post('tasks/1/status', [csrf_token() => csrf_hash(), 'message' => 'Blocked']);
             $blocked->assertStatus(403);
             $blocked->assertJSONFragment(['locked' => true]);
-            // Even an incomplete upload should be denied before file validation or storage.
-            service('superglobals')->setFilesArray([
-                'documents' => [
-                    'name' => ['notes.pdf'],
-                    'tmp_name' => [''],
-                    'size' => [0],
-                    'type' => ['application/pdf'],
-                    'error' => [UPLOAD_ERR_PARTIAL],
-                ]
-            ]);
-            $this->post('tasks/1/status', [csrf_token() => csrf_hash()])->assertStatus(403);
-            service('superglobals')->setFilesArray([]);
+            $this->assertUploadLocked();
         }
         self::assertSame('todo', db_connect()->table('ptms_tasks')->where('id', 1)->get()->getRow()->status);
         self::assertSame(0, db_connect()->table('ptms_task_updates')->countAll());

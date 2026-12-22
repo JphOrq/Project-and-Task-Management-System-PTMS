@@ -1,4 +1,9 @@
-<?php $editing = isset($task['id']); ?>
+<?php
+use App\Models\TaskModel;
+
+$editing = isset($task['id']);
+$statuses = $canClose ? TaskModel::STATUSES : TaskModel::PROGRESS_STATUSES;
+?>
 <a class="back-link" href="<?= esc(site_url($editing ? 'tasks/' . $task['id'] : 'projects/' . $project['id'])) ?>">←
     <?= esc($editing ? 'Task' : $project['title']) ?></a>
 <header class="page-heading">
@@ -6,6 +11,9 @@
 </header>
 <section class="panel form-panel">
     <?php if ($editing): ?>
+        <p class="notice notice-success" data-closed-notice role="status" hidden>
+            This task was closed. Changes can no longer be saved.
+        </p>
         <p class="deadline-notice" data-edit-deadline<?= \App\Libraries\Deadline::isOverdue($currentItem) ? '' : ' hidden' ?>>
             <?= view('components/deadline_status', ['item' => $currentItem, 'marker' => 'conversation'], ['saveData' => false]) ?>
             Members can’t update this task or post messages while it’s overdue.
@@ -22,7 +30,7 @@
         <label>Description<textarea name="description" maxlength="4000"
                 rows="5"><?= esc($task['description'] ?? '') ?></textarea></label>
         <div class="form-grid">
-            <?php foreach (['status' => ['Status', \App\Models\TaskModel::STATUSES], 'priority' => ['Priority', \App\Models\TaskModel::PRIORITIES]] as $name => [$label, $options]): ?>
+            <?php foreach (['status' => ['Status', $statuses], 'priority' => ['Priority', TaskModel::PRIORITIES]] as $name => [$label, $options]): ?>
                 <label><?= esc($label) ?>
                         <select name="<?= esc($name) ?>" <?= $editing && $name === 'status' ? ' data-edit-status' : '' ?> required>
                         <?php foreach ($options as $value => $text): ?>
@@ -49,6 +57,11 @@
             </label>
         <?php endif ?>
         <?= view('components/document_upload', ['errors' => $errors, 'documents' => $documents]) ?>
+        <?php if ($editing && $account['role'] === 'admin'): ?>
+            <p class="deadline-notice" data-close-hint<?= $canClose ? '' : ' hidden' ?>>
+                Selecting <strong>Closed</strong> makes this task permanently read-only for everyone.
+            </p>
+        <?php endif ?>
         <div class="actions">
             <button class="button button-primary"
                 type="submit"><?= $editing ? 'Save changes' : 'Create task' ?></button>
@@ -58,7 +71,7 @@
     </form>
 </section>
 <?php if ($editing): ?>
-    <?= view('tasks/updates', compact('updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft') + [
+    <?= view('tasks/updates', compact('updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft', 'canClose', 'account') + [
         'task' => $currentItem,
         'locked' => false,
     ]) ?>

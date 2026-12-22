@@ -39,7 +39,7 @@
     <?php endif ?>
     <?= view('components/documents', ['documents' => $documents ?? []]) ?>
 </section>
-<?= view('tasks/updates', compact('task', 'updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft', 'locked')) ?>
+<?= view('tasks/updates', compact('task', 'updates', 'viewerId', 'hasOlder', 'updateErrors', 'draft', 'locked', 'canClose', 'account')) ?>
 <?php if ($canEdit && !$locked): ?>
     <div data-delete-task>
         <?= view('components/delete_dialog', [
