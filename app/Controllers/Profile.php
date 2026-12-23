@@ -150,7 +150,11 @@ class Profile extends BaseController
             ) {
                 return null;
             }
-            if (!$users->update($id, $changes)) {
+            // Model::update() advances updated_at for email edits. Passwords have their own timestamp.
+            $saved = isset($changes['password_hash'])
+                ? $users->builder()->where('id', $id)->update($changes)
+                : $users->update($id, $changes);
+            if (!$saved) {
                 throw new DatabaseException('Unable to update account details.', (int) $database->error()['code']);
             }
             (new ActivityModel())->record($id, $action, 'account', $id, $description);

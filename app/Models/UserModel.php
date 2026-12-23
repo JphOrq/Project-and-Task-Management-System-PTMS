@@ -255,7 +255,6 @@ class UserModel extends Model
                 'reset_expires_at' => null,
                 'generated_otp' => null,
                 'otp_expires' => null,
-                'updated_at' => $now,
             ]);
 
         return $this->db->affectedRows() === 1;
@@ -263,7 +262,8 @@ class UserModel extends Model
 
     public function invalidateReset(int $id, string $hash): void
     {
-        $this->where('reset_hash', $hash)->update($id, ['reset_hash' => null, 'reset_expires_at' => null]);
+        $this->builder()->where('id', $id)->where('reset_hash', $hash)
+            ->update(['reset_hash' => null, 'reset_expires_at' => null]);
     }
 
     public function assigneeOptions(): array

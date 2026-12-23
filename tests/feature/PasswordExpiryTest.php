@@ -2,6 +2,7 @@
 
 use App\Libraries\Notifications;
 use App\Models\ActivityModel;
+use App\Models\UserModel;
 use CodeIgniter\Config\Factories;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\FeatureTestTrait;
@@ -40,7 +41,7 @@ final class PasswordExpiryTest extends CIUnitTestCase
             bucket TEXT PRIMARY KEY, hits INTEGER, expires_at INTEGER)');
         $now = new DateTimeImmutable('now', new DateTimeZone(config('App')->appTimezone));
         $created = $now->modify('-180 days')->format('Y-m-d H:i:s');
-        $updated = $now->format('Y-m-d H:i:s');
+        $updated = $now->modify('-5 days')->format('Y-m-d H:i:s');
         $db->query("INSERT INTO {$users} (id, name, username, email, role, status, session_version, created_at, updated_at, last_password_reset) VALUES
             (1, 'Alex', 'alex01', 'shared@example.test', 'member', 1, 1, ?, ?, ?),
             (2, 'Alex', 'alex02', 'shared@example.test', 'admin', 1, 1, ?, ?, ?)", [
@@ -82,6 +83,12 @@ final class PasswordExpiryTest extends CIUnitTestCase
     {
         return db_connect()->table('ptms_users')->select('last_password_reset')
             ->where('id', $id)->get()->getRow()->last_password_reset;
+    }
+
+    private function profileUpdatedAt(int $id): string
+    {
+        return db_connect()->table('ptms_users')->select('updated_at')
+            ->where('id', $id)->get()->getRow()->updated_at;
     }
 
     private function assertResetSince(int $id, int $started): string
@@ -205,9 +212,34 @@ final class PasswordExpiryTest extends CIUnitTestCase
         $this->assertChangeRequired($this->get('profile'));
         $this->signIn(2);
         $this->get('profile')->assertStatus(200);
+        $started = time();
         $this->post('profile/email', [csrf_token() => csrf_hash(), 'email' => 'updated@example.test'])
             ->assertRedirectTo(site_url('profile'));
+        $updated = strtotime($this->profileUpdatedAt(2));
+        self::assertGreaterThanOrEqual($started, $updated);
+        self::assertLessThanOrEqual(time(), $updated);
         self::assertSame($recent, $this->lastReset(2));
+    }
+
+    public function testVoluntaryPasswordChangePreservesProfileUpdateDate(): void
+    {
+        $old = 'Old-Test-Password-71';
+        $new = 'New-Test-Password-82';
+        db_connect()->table('ptms_users')->where('id', 1)->update([
+            'password_hash' => password_hash($old, PASSWORD_ARGON2ID),
+            'last_password_reset' => date('Y-m-d H:i:s', strtotime('-10 days')),
+        ]);
+        $updated = $this->profileUpdatedAt(1);
+        $this->signIn(1);
+        $started = time();
+        $this->post(self::CHANGE, [
+            csrf_token() => csrf_hash(),
+            'current_password' => $old,
+            'password' => $new,
+            'confirmation' => $new,
+        ])->assertRedirectTo(site_url('profile'));
+        $this->assertResetSince(1, $started);
+        self::assertSame($updated, $this->profileUpdatedAt(1));
     }
 
     public function testLegacyNullDateUsesOnlyOwnPasswordEventsForAccountsSharingEmail(): void
@@ -301,6 +333,7 @@ final class PasswordExpiryTest extends CIUnitTestCase
         $old = 'Old-Test-Password-71';
         $new = 'New-Test-Password-82';
         $previousDate = $this->lastReset($id);
+        $profileUpdated = $this->profileUpdatedAt($id);
         $otherId = $id === 1 ? 2 : 1;
         $otherDate = $this->lastReset($otherId);
         service('superglobals')->setServer('REMOTE_ADDR', '127.0.0.1');
@@ -348,6 +381,7 @@ final class PasswordExpiryTest extends CIUnitTestCase
         self::assertNull(session()->get('ptms_login_otp'));
         self::assertSame([], $this->messages);
         $changed = $this->assertResetSince($id, $started);
+        self::assertSame($profileUpdated, $this->profileUpdatedAt($id));
         self::assertSame($otherDate, $this->lastReset($otherId));
         self::assertNotNull((new ActivityModel())->lastPasswordChange($id));
 
@@ -396,12 +430,26 @@ final class PasswordExpiryTest extends CIUnitTestCase
         self::assertCount(1, $this->messages);
     }
 
+    public function testInvalidatingAnUndeliveredResetLeavesBothDatesUnchanged(): void
+    {
+        $users = new UserModel();
+        $updated = $this->profileUpdatedAt(1);
+        $reset = $this->lastReset(1);
+        $hash = hash('sha256', 'undelivered-reset');
+        self::assertTrue($users->issuePasswordReset(1, 1, $hash, time() + 600));
+        $users->invalidateReset(1, $hash);
+        self::assertNull($users->resetAccount($hash));
+        self::assertSame($updated, $this->profileUpdatedAt(1));
+        self::assertSame($reset, $this->lastReset(1));
+    }
+
     public function testResetCannotReusePasswordAndOnlySuccessfulResetRestartsClock(): void
     {
         $old = 'Old-Test-Password-71';
         $new = 'New-Test-Password-82';
         $token = bin2hex(random_bytes(32));
         $previousDate = $this->lastReset(2);
+        $profileUpdated = $this->profileUpdatedAt(2);
         $otherDate = $this->lastReset(1);
         db_connect()->table('ptms_users')->where('id', 2)->update([
             'password_hash' => password_hash($old, PASSWORD_ARGON2ID),
@@ -428,6 +476,7 @@ final class PasswordExpiryTest extends CIUnitTestCase
         ])->assertRedirectTo(site_url('login'));
         self::assertNotNull((new ActivityModel())->lastPasswordChange(2));
         $reset = $this->assertResetSince(2, $started);
+        self::assertSame($profileUpdated, $this->profileUpdatedAt(2));
         self::assertSame($otherDate, $this->lastReset(1));
         $this->post('login', [
             csrf_token() => csrf_hash(),
