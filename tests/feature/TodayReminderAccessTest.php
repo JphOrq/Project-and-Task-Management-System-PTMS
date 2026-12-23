@@ -22,8 +22,9 @@ final class TodayReminderAccessTest extends CIUnitTestCase
         self::assertSame(':memory:', $db->getDatabase());
         $users = $db->prefixTable('ptms_users');
         $db->query("CREATE TABLE {$users} (id INTEGER PRIMARY KEY, name, username, email, role, status, session_version,
-            password_hash, reset_hash, reset_expires_at, created_at, updated_at, \"2FA\", ip_address, ip_created,
+            password_hash, reset_hash, reset_expires_at, created_at, updated_at, last_password_reset DATETIME, \"2FA\", ip_address, ip_created,
             generated_otp, otp_expires, photo_format)");
+        $db->query('CREATE TABLE ' . $db->prefixTable('ptms_activity') . ' (id INTEGER PRIMARY KEY, actor_id, action, subject_type, subject_id, description, created_at)');
         $db->table('ptms_users')->insert([
             'id' => 1,
             'name' => 'Alex',
@@ -32,6 +33,8 @@ final class TodayReminderAccessTest extends CIUnitTestCase
             'role' => $role,
             'status' => 1,
             'session_version' => 1,
+            'created_at' => date('Y-m-d H:i:s'),
+            'last_password_reset' => date('Y-m-d H:i:s'),
         ]);
         $this->withSession([
             'ptms_account' => [

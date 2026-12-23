@@ -24,13 +24,25 @@ class UserModel extends Model
 
     private const ACCOUNT_FIELDS = [
         'id', 'name', 'username', 'email', 'password_hash', 'role', 'status', 'session_version', 'reset_hash', 'reset_expires_at',
-        'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created', 'generated_otp', 'otp_expires', 'photo_format',
+        'created_at',
+        'updated_at',
+        'last_password_reset',
+        '2FA',
+        'ip_address',
+        'ip_created',
+        'generated_otp',
+        'otp_expires',
+        'photo_format',
     ];
 
     protected $table = 'ptms_users';
     protected $allowedFields = [
         'name', 'username', 'email', 'password_hash', 'role', 'status', 'session_version', 'reset_hash', 'reset_expires_at',
-        'ip_address', 'ip_created', 'generated_otp', 'otp_expires',
+        'last_password_reset',
+        'ip_address',
+        'ip_created',
+        'generated_otp',
+        'otp_expires',
     ];
     protected $useTimestamps = true;
 
@@ -140,8 +152,9 @@ class UserModel extends Model
     public function forLoginUpdate(int $id): ?array
     {
         $table = $this->db->protectIdentifiers($this->table, true);
+        $lock = $this->db->DBDriver === 'SQLite3' ? '' : ' FOR UPDATE';
 
-        return $this->db->query("SELECT * FROM {$table} WHERE id = ? FOR UPDATE", [$id])->getRowArray();
+        return $this->db->query("SELECT * FROM {$table} WHERE id = ?{$lock}", [$id])->getRowArray();
     }
 
     public static function latestLoginIp(array $account): ?string
@@ -153,8 +166,13 @@ class UserModel extends Model
 
     public function issueLoginOtp(int $id, int $version, string $digest, int $expires): bool
     {
-        return $this->builder()->where('id', $id)->where('session_version', $version)
-            ->where('status', self::ACTIVE)->where('2FA !=', 0)->update([
+        $query = $this->builder()->where('id', $id)->where('session_version', $version)
+            ->where('status', self::ACTIVE);
+        if (!(new ActivityModel($this->db))->renewalOtpRequired($id)) {
+            $query->where('2FA !=', 0);
+        }
+
+        return $query->update([
             'generated_otp' => $digest,
             'otp_expires' => date('Y-m-d H:i:s', $expires),
             'ip_created' => date('Y-m-d H:i:s'),
@@ -232,6 +250,7 @@ class UserModel extends Model
             ->set('session_version', 'session_version + 1', false)
             ->update([
                 'password_hash' => $passwordHash,
+                'last_password_reset' => $now,
                 'reset_hash' => null,
                 'reset_expires_at' => null,
                 'generated_otp' => null,

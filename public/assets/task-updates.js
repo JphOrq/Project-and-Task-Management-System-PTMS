@@ -166,6 +166,14 @@
         try {
             const response = await fetch(url, options);
             const nextToken = response.headers.get('X-CSRF-TOKEN');
+            if (response.status === 403 && !nextToken) {
+                const restriction = await response.json().catch(() => null);
+                if (restriction?.passwordChangeRequired) {
+                    stopped = true;
+                    window.location.replace(restriction.url);
+                    return;
+                }
+            }
             if (response.redirected || [401, 404].includes(response.status) || (response.status === 403 && !nextToken)) {
                 stopped = true;
                 showError('The conversation is unavailable. Refresh this page to check your access.');

@@ -26,10 +26,10 @@
     <?php if ($mode === 'forgot-password'): ?>
         <p class="muted">Enter your username and account email to request a password reset code.</p>
     <?php elseif ($mode === 'reset-password'): ?>
-        <p class="muted">Use the reset code from your email to choose a new password.</p>
+        <p class="muted">Enter the code from your email and choose a password different from your current one.</p>
     <?php endif ?>
     <?= view('components/errors', ['errors' => $errors]) ?>
-    <form class="form-stack" method="post" action="<?= esc(site_url($mode)) ?>"<?= $mode === 'register' ? ' data-password-validation' : '' ?>>
+    <form class="form-stack" method="post" action="<?= esc(site_url($mode)) ?>" <?= in_array($mode, ['register', 'reset-password'], true) ? ' data-password-validation' : '' ?>>
         <?= csrf_field() ?>
         <?php if ($mode === 'register'): ?>
             <div>
@@ -60,13 +60,8 @@
         <?php if ($mode === 'login'): ?>
             <label>Password<input name="password" type="password" maxlength="128" autocomplete="current-password"
                     required></label>
-        <?php elseif ($mode === 'register'): ?>
+        <?php elseif ($mode === 'register' || $mode === 'reset-password'): ?>
             <?= view('components/password_fields', ['changingPassword' => false]) ?>
-        <?php elseif ($mode !== 'forgot-password'): ?>
-            <label>Password <span class="muted">At least 12 characters</span><input name="password" type="password"
-                    minlength="12" maxlength="128" autocomplete="new-password" required></label>
-            <label>Confirm password<input name="confirmation" type="password" minlength="12" maxlength="128"
-                    autocomplete="new-password" required></label>
         <?php endif ?>
         <button type="submit" class="button button-primary"><?= esc(match ($mode) {
             'register' => 'Create account',

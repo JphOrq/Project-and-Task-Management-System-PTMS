@@ -9,6 +9,7 @@ use App\Libraries\Username;
 use App\Models\ActivityModel;
 use App\Models\RateLimitModel;
 use App\Models\UserModel;
+use CodeIgniter\Config\Factories;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -90,6 +91,7 @@ class AuthController extends BaseController
                         'username' => $username,
                         'email' => $email,
                         'password_hash' => $passwordHash,
+                        'last_password_reset' => date('Y-m-d H:i:s'),
                     ]);
                     if ($id === false) {
                         throw new DatabaseException('Unable to register account.', (int) $database->error()['code']);
@@ -189,6 +191,9 @@ class AuthController extends BaseController
         if ($account === null || (int) $account['status'] !== UserModel::ACTIVE || (int) $account['session_version'] !== $pending['version']) {
             return $this->expiredOtp();
         }
+        if (AccountSession::passwordExpired($account)) {
+            return $this->requirePasswordChange($account);
+        }
 
         $now = time();
         $resendAt = (int) ($pending['resend_at'] ?? 0);
@@ -202,11 +207,15 @@ class AuthController extends BaseController
 
     public function logout(): ResponseInterface
     {
-        $id = (int) $this->account()['id'];
-        (new ActivityModel())->record($id, 'signed_out', 'account', $id, 'Signed out');
+        $account = AccountSession::current();
+        $destination = $this->input('recover') === '1' ? 'forgot-password' : 'login';
+        if ($account !== null) {
+            $id = (int) $account['id'];
+            (new ActivityModel())->record($id, 'signed_out', 'account', $id, 'Signed out');
+        }
         AccountSession::end();
 
-        return redirect()->to(site_url('login'), 303)->deleteCookie(config('Session')->cookieName)->noCache();
+        return redirect()->to(site_url($destination), 303)->deleteCookie(config('Session')->cookieName)->noCache();
     }
 
     public function forgot(): ResponseInterface
@@ -322,6 +331,9 @@ HTML;
             'password' => UserModel::PASSWORD_RULE,
             'confirmation' => 'required|matches[password]',
         ]);
+        if (!isset($errors['password'])) {
+            $errors = array_merge($errors, UserModel::passwordRequirementErrors($password));
+        }
         if ($errors !== []) {
             return $this->form('reset-password', [], $errors, 422);
         }
@@ -329,6 +341,11 @@ HTML;
         $users = new UserModel();
         $hash = hash('sha256', $token);
         $account = $users->resetAccount($hash);
+        if ($account !== null && password_verify($password, $account['password_hash'])) {
+            return $this->form('reset-password', [], [
+                'password' => 'Choose a different password and re-enter the reset code from your email.',
+            ], 422);
+        }
         $changed = $account !== null && Transaction::run(static function () use ($users, $account, $hash, $password): ?bool {
             $id = (int) $account['id'];
             if (!$users->consumeReset($id, $hash, password_hash($password, PASSWORD_ARGON2ID))) {
@@ -342,10 +359,7 @@ HTML;
             return $this->form('reset-password', [], ['token' => 'This reset code is invalid or expired.'], 422);
         }
         $this->discardPendingOtp();
-        if (AccountSession::current() !== null) {
-            AccountSession::end();
-            return redirect()->to(site_url('login'), 303)->deleteCookie(config('Session')->cookieName)->noCache();
-        }
+        AccountSession::clearAccess();
 
         return $this->nextPage('login', 'Password updated. Sign in with your new password.');
     }
@@ -422,15 +436,14 @@ HTML;
 </html>
 HTML;
         $plainMessage = "PTMS Login Verification\n\nDear {$account['username']},\n\nPlease use the One-Time Password (OTP) below to complete your PTMS sign-in:\n\n{$code}\n\nThis code will expire in 5 minutes. Do not share this code with anyone for security reasons.\n\nIf you did not request this OTP, please report the activity to your system administrator immediately.\n\nAt your service,\nPTMS Administrator\n\nThis is a system-generated email. Please do not reply.\n\nCopyright 2026 PTMS. All rights reserved.";
-        if (!(new Notifications())->sendHtml($account['email'], 'PTMS Login Verification', $htmlMessage, $plainMessage)) {
+        if (!Factories::get('libraries', Notifications::class)->sendHtml($account['email'], 'PTMS Login Verification', $htmlMessage, $plainMessage)) {
             $users->discardLoginOtp($id, $digest);
 
             return $this->form('login', $values, ['login' => 'PTMS could not send your sign-in code. Try again or contact your administrator.'], 503);
         }
 
-        $session = session();
-        $session->regenerate(true);
-        $session->set(self::OTP_SESSION_KEY, [
+        AccountSession::clearAccess();
+        session()->set(self::OTP_SESSION_KEY, [
             'id' => $id,
             'version' => $version,
             'digest' => $digest,
@@ -441,6 +454,14 @@ HTML;
         ]);
 
         return redirect()->to(site_url('verify-otp'), 303)->noCache();
+    }
+
+    private function requirePasswordChange(array $account): ResponseInterface
+    {
+        $this->discardPendingOtp();
+        AccountSession::beginRenewal($account);
+
+        return redirect()->to(site_url('profile/password'), 303)->noCache();
     }
 
     private function finishLogin(int $id, int $version, ?string $digest = null): ResponseInterface
@@ -454,29 +475,38 @@ HTML;
             if ($current === null || (int) $current['status'] !== UserModel::ACTIVE || (int) $current['session_version'] !== $version) {
                 return null;
             }
+            if (
+                $digest !== null && ($current['otp_expires'] === null
+                    || $current['otp_expires'] <= date('Y-m-d H:i:s', $now)
+                    || !hash_equals((string) $current['generated_otp'], $digest))
+            ) {
+                return null;
+            }
+            if (AccountSession::passwordExpired($current)) {
+                return ['account' => $current, 'step' => 'renew'];
+            }
             $activity = new ActivityModel();
             $otpEnabled = (string) ($current['2FA'] ?? '') !== '0';
+            if ($digest === null && $activity->renewalOtpRequired($id)) {
+                return ['account' => $current, 'step' => 'otp'];
+            }
             if ($digest === null && $otpEnabled) {
                 $sameIpToday = $ip !== null && $ip === UserModel::latestLoginIp($current)
                     && substr((string) ($current['ip_created'] ?? ''), 0, 10) === $day;
                 $last = $sameIpToday ? $activity->latestLoginEvent($id) : null;
                 if (($last['action'] ?? null) !== ActivityModel::VERIFIED_SIGN_IN
                     || substr($last['created_at'], 0, 10) !== $day) {
-                    return ['account' => $current, 'needsOtp' => true];
+                    return ['account' => $current, 'step' => 'otp'];
                 }
-            }
-            if ($digest !== null && ($current['otp_expires'] === null
-                || $current['otp_expires'] <= date('Y-m-d H:i:s', $now)
-                || !hash_equals((string) $current['generated_otp'], $digest))) {
-                return null;
             }
             if (!$users->recordLogin($current, $ip, $digest !== null, $now)) {
                 return false;
             }
-            $action = $otpEnabled && $ip !== null ? ActivityModel::VERIFIED_SIGN_IN : ActivityModel::SIGNED_IN;
+            $verified = $digest !== null || ($otpEnabled && $ip !== null);
+            $action = $verified ? ActivityModel::VERIFIED_SIGN_IN : ActivityModel::SIGNED_IN;
             $activity->record($id, $action, 'account', $id, 'Signed in', $now);
 
-            return ['account' => $current, 'needsOtp' => false];
+            return ['account' => $current, 'step' => 'complete'];
         });
         if ($login === null) {
             return $digest !== null
@@ -485,7 +515,10 @@ HTML;
         }
 
         $account = $login['account'];
-        if ($login['needsOtp']) {
+        if ($login['step'] === 'renew') {
+            return $this->requirePasswordChange($account);
+        }
+        if ($login['step'] === 'otp') {
             return $this->sendLoginOtp($account, ['username' => $account['username']]);
         }
 

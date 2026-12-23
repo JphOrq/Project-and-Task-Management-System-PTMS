@@ -776,6 +776,113 @@ progress {
     margin-bottom: 1rem;
 }
 
+.password-required {
+    width: min(100%, 30rem);
+    margin-block: clamp(0rem, 4vh, 3rem);
+    padding: clamp(1.15rem, 4vw, 2rem);
+    padding-bottom: .85rem;
+    border-radius: 1.35rem;
+    background: linear-gradient(180deg, var(--soft), transparent 13rem), var(--surface);
+    box-shadow: var(--shadow);
+}
+
+.password-required header,
+.password-help {
+    text-align: center;
+}
+
+.password-logo {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto 1rem;
+}
+
+.password-required h1 {
+    margin-bottom: .8rem;
+    font-size: clamp(1.28rem, 4vw, 1.55rem);
+    text-wrap: balance;
+}
+
+.password-required h1 strong {
+    display: block;
+    color: var(--accent-text);
+    font-size: 1.42em;
+    letter-spacing: -.045em;
+    margin-top: .25rem;
+}
+
+.password-required header p {
+    margin: 0 auto 1.4rem;
+    max-width: 23rem;
+    text-wrap: balance;
+}
+
+.password-required header p strong {
+    color: var(--text);
+}
+
+.password-renewal summary.button {
+    width: 100%;
+    min-height: 3rem;
+    gap: .65rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+.password-renewal summary::-webkit-details-marker {
+    display: none;
+}
+
+.password-renewal[open] summary.button {
+    color: var(--accent-text);
+    border-color: var(--border);
+    background: var(--soft);
+    margin-bottom: 1rem;
+}
+
+.password-renewal[open] summary svg {
+    transform: rotate(90deg);
+}
+
+.password-required .form-stack {
+    gap: .8rem;
+}
+
+.password-required .form-stack p {
+    margin-bottom: 0;
+}
+
+.password-required .button-primary {
+    width: 100%;
+}
+
+.password-recovery {
+    margin: 1.35rem 0 .55rem;
+    padding: 1rem 1.1rem .8rem;
+    border-radius: .8rem;
+    background: var(--warning-bg);
+    color: var(--warning);
+    text-align: left;
+    font-size: .91rem;
+}
+
+.password-recovery p {
+    margin: .25rem 0;
+}
+
+.password-recovery button {
+    background: transparent;
+    border: 0;
+    padding: .4rem 0;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: .2rem;
+}
 .otp-description {
     text-align: center;
     color: var(--muted);

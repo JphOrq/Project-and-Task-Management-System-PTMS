@@ -21,6 +21,13 @@ class Profile extends BaseController
         return $this->settings();
     }
 
+    public function password(): ResponseInterface
+    {
+        return AccountSession::passwordChangeRequired()
+            ? $this->settings('password')
+            : redirect()->to(site_url('profile') . '#profile-password-form')->noCache();
+    }
+
     public function photo(): ResponseInterface
     {
         return ProfilePhoto::response($this->response, (new UserModel())->profilePhoto((int) $this->account()['id']));
@@ -91,9 +98,18 @@ class Profile extends BaseController
         return $this->change('password', $password, $currentPassword);
     }
 
+    private function settingsAccount(?string $section): ?array
+    {
+        return AccountSession::current() ?? ($section === 'password' ? AccountSession::pendingRenewal() : null);
+    }
+
     private function change(string $section, string $value, ?string $currentPassword = null): ResponseInterface
     {
-        $account = $this->account();
+        $account = $this->settingsAccount($section);
+        if ($account === null) {
+            return redirect()->to(site_url('login'), 303)->with('error', 'Sign in again to update your account.');
+        }
+        $required = $section === 'password' && AccountSession::passwordChangeRequired();
         $id = (int) $account['id'];
         $email = $section === 'email' ? $value : null;
         if ($currentPassword !== null) {
@@ -114,34 +130,44 @@ class Profile extends BaseController
 
         $users = new UserModel();
 
-        $changes = $email === null ? ['password_hash' => password_hash($value, PASSWORD_ARGON2ID)] : ['email' => $email];
+        $changes = $email === null ? [
+            'password_hash' => password_hash($value, PASSWORD_ARGON2ID),
+            'last_password_reset' => date('Y-m-d H:i:s'),
+        ] : ['email' => $email];
         $changes += UserModel::authenticationResetFields((int) $account['session_version']);
-        $action = $email === null ? ActivityModel::PASSWORD_CHANGED : ActivityModel::EMAIL_CHANGED;
-        $description = $email === null ? 'Changed account password' : 'Changed account email';
-        try {
-            $updated = Transaction::run(static function (BaseConnection $database) use ($users, $account, $changes, $id, $action, $description): ?array {
-                $current = $users->forLoginUpdate($id);
-                if (
-                    $current === null || (int) $current['session_version'] !== (int) $account['session_version']
-                    || $current['password_hash'] !== $account['password_hash']
-                ) {
-                    return null;
-                }
-                if (!$users->update($id, $changes)) {
-                    throw new DatabaseException('Unable to update account details.', (int) $database->error()['code']);
-                }
-                (new ActivityModel())->record($id, $action, 'account', $id, $description);
+        [$action, $description] = match (true) {
+            $required => [ActivityModel::PASSWORD_RENEWED, 'Updated expired password'],
+            $email === null => [ActivityModel::PASSWORD_CHANGED, 'Changed account password'],
+            default => [ActivityModel::EMAIL_CHANGED, 'Changed account email'],
+        };
+        $updated = Transaction::run(static function (BaseConnection $database) use ($users, $account, $changes, $id, $action, $description): ?array {
+            $current = $users->forLoginUpdate($id);
+            if (
+                $current === null || (int) $current['status'] !== UserModel::ACTIVE
+                || (int) $current['session_version'] !== (int) $account['session_version']
+                || $current['password_hash'] !== $account['password_hash']
+                || ($action === ActivityModel::PASSWORD_RENEWED && !AccountSession::passwordExpired($current))
+            ) {
+                return null;
+            }
+            if (!$users->update($id, $changes)) {
+                throw new DatabaseException('Unable to update account details.', (int) $database->error()['code']);
+            }
+            (new ActivityModel())->record($id, $action, 'account', $id, $description);
 
-                return array_replace($current, $changes);
-            });
-        } catch (DatabaseException $exception) {
-            throw $exception;
-        }
+            return array_replace($current, $changes);
+        });
 
         if ($updated === null) {
+            AccountSession::clearAccess();
             return redirect()->to(site_url('login'), 303)->with('error', 'Sign in again to update your account.');
         }
 
+        if ($required) {
+            AccountSession::clearAccess();
+
+            return $this->nextPage('login', 'Password updated. Sign in with your username and new password. We’ll then email you a verification code.');
+        }
         AccountSession::start($updated);
 
         return $this->nextPage('profile', $email === null ? 'Password updated.' : 'Email address updated.');
@@ -149,12 +175,25 @@ class Profile extends BaseController
 
     private function settings(?string $section = null, array $errors = [], ?string $email = null, int $status = 200): ResponseInterface
     {
-        $account = $this->account();
+        $account = $this->settingsAccount($section);
+        if ($account === null) {
+            return redirect()->to(site_url('login'), 303)->with('error', 'Sign in again to update your account.');
+        }
+        if (AccountSession::passwordChangeRequired()) {
+            return $this->page('auth/password_required', [
+                'title' => 'Change your password',
+                'account' => null,
+                'username' => $account['username'],
+                'passwordAge' => AccountSession::passwordAgeDays($account),
+                'passwordErrors' => $errors,
+            ], $status);
+        }
 
         return $this->page('profile', [
             'title' => 'Profile',
             'section' => 'profile',
             'account' => $account,
+            'passwordExpiresAt' => AccountSession::passwordExpiresAt(),
             'email' => $email ?? $account['email'],
             'photoErrors' => $section === 'photo' ? $errors : [],
             'emailErrors' => $section === 'email' ? $errors : [],

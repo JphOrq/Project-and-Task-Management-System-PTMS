@@ -19,7 +19,8 @@ final class OverdueAccessTest extends CIUnitTestCase
         $projects = $db->prefixTable('ptms_projects');
         $tasks = $db->prefixTable('ptms_tasks');
         $db->query("CREATE TABLE {$users} (id INTEGER PRIMARY KEY, name, username, email, role, status, session_version,
-            password_hash, reset_hash, reset_expires_at, created_at, updated_at, \"2FA\", ip_address, ip_created,
+            password_hash, reset_hash, reset_expires_at, created_at DEFAULT CURRENT_TIMESTAMP, updated_at,
+            last_password_reset DATETIME DEFAULT CURRENT_TIMESTAMP, \"2FA\", ip_address, ip_created,
             generated_otp, otp_expires, photo_format)");
         $db->query("INSERT INTO {$users} (id, name, role, status, session_version) VALUES
             (1, 'Owner', 'member', 1, 1), (2, 'Assignee', 'member', 1, 1), (3, 'Admin', 'admin', 1, 1)");

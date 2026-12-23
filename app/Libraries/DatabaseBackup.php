@@ -14,12 +14,25 @@ use Throwable;
 
 class DatabaseBackup
 {
-    private const VERSION = 13;
+    private const VERSION = 14;
 
     private const TABLES = [
         'ptms_users' => [
-            'id', 'name', 'username', 'email', 'password_hash', 'role', 'status', 'created_at', 'updated_at', '2FA', 'ip_address', 'ip_created',
-            'profile_photo', 'profile_photo_mime',
+            'id',
+            'name',
+            'username',
+            'email',
+            'password_hash',
+            'role',
+            'status',
+            'created_at',
+            'updated_at',
+            'last_password_reset',
+            '2FA',
+            'ip_address',
+            'ip_created',
+            'profile_photo',
+            'profile_photo_mime',
         ],
         'ptms_projects' => ['id', 'owner_id', 'assignee_id', 'title', 'description', 'status', 'due_date', 'created_at', 'updated_at'],
         'ptms_tasks' => ['id', 'project_id', 'assignee_id', 'title', 'description', 'status', 'priority', 'due_date', 'created_at', 'updated_at'],
@@ -47,6 +60,7 @@ class DatabaseBackup
                 $tables[$table] = $database->table($table)->select($fields)->orderBy($key)->get()->getResultArray();
             }
             foreach ($tables['ptms_users'] as &$user) {
+                self::checkPasswordDate($user['last_password_reset']);
                 if ($user['profile_photo'] !== null) {
                     $user['profile_photo'] = base64_encode($user['profile_photo']);
                 }
@@ -227,6 +241,9 @@ class DatabaseBackup
             if ($version < 10 && $table === 'ptms_users') {
                 $fields = array_values(array_diff($fields, ['status']));
             }
+            if ($version < 14 && $table === 'ptms_users') {
+                $fields = array_values(array_diff($fields, ['last_password_reset']));
+            }
             $legacyProject = $version < 3 && $table === 'ptms_projects';
             if ($legacyProject) {
                 $fields = array_values(array_diff($fields, ['assignee_id']));
@@ -312,7 +329,40 @@ class DatabaseBackup
             }
         }
 
+        // Older backups store password changes in the activity log. Use the converted local timestamps.
+        $lastChange = [];
+        if ($version < 14) {
+            foreach ($tables['ptms_activity'] as $event) {
+                $id = $event['actor_id'];
+                if (
+                    $id !== null && (string) $id === (string) $event['subject_id']
+                    && $event['subject_type'] === 'account'
+                    && in_array($event['action'], [ActivityModel::PASSWORD_CHANGED, ActivityModel::PASSWORD_RESET], true)
+                ) {
+                    self::checkPasswordDate($event['created_at']);
+                    $lastChange[$id] = max($lastChange[$id] ?? '', $event['created_at']);
+                }
+            }
+        }
+        foreach ($tables['ptms_users'] as &$user) {
+            if ($version < 14) {
+                $user['last_password_reset'] = $lastChange[$user['id']] ?? $user['created_at'];
+            }
+            self::checkPasswordDate($user['last_password_reset']);
+        }
+        unset($user);
+
         return $tables;
+    }
+
+    private static function checkPasswordDate(mixed $value): void
+    {
+        $date = is_string($value) && !str_contains($value, "\0")
+            ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value)
+            : false;
+        if (!$date || $date->format('Y-m-d H:i:s') !== $value || $value < '1000-01-01 00:00:00') {
+            throw new RuntimeException('Invalid password reset date in PTMS backup.');
+        }
     }
 
     private function decodePhoto(mixed $encoded, mixed $mime): ?string

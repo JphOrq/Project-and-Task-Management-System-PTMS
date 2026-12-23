@@ -46,14 +46,9 @@
 <section class="panel form-panel">
     <div class="panel-heading">
         <h2>Change password</h2>
+        <small class="muted">Next change due
+            <time datetime="<?= esc(date(DATE_ATOM, $passwordExpiresAt)) ?>"><?= esc(date('M j, Y, g:i A', $passwordExpiresAt)) ?></time>
+        </small>
     </div>
-    <?= view('components/errors', ['errors' => $passwordErrors]) ?>
-    <form class="form-stack" id="profile-password-form" method="post" action="<?= esc(site_url('profile/password')) ?>" data-password-validation>
-        <?= csrf_field() ?>
-        <label>Current password
-            <input type="password" name="current_password" maxlength="512" autocomplete="current-password" required>
-        </label>
-        <?= view('components/password_fields', ['changingPassword' => true]) ?>
-        <div class="actions"><button type="submit" class="button button-primary">Update password</button></div>
-    </form>
+    <?= view('components/change_password_form', compact('passwordErrors')) ?>
 </section>
