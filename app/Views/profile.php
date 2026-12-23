@@ -47,7 +47,7 @@
     <div class="panel-heading">
         <h2>Change password</h2>
         <small class="muted">Next change due
-            <time datetime="<?= esc(date(DATE_ATOM, $passwordExpiresAt)) ?>"><?= esc(date('M j, Y, g:i A', $passwordExpiresAt)) ?></time>
+            <time datetime="<?= esc(date(DATE_ATOM, $passwordExpiresAt)) ?>"><?= esc(date('M j, Y - g:i A', $passwordExpiresAt)) ?></time>
         </small>
     </div>
     <?= view('components/change_password_form', compact('passwordErrors')) ?>
