@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
     <title><?= esc($title) ?> · PTMS</title>
-    <link rel="icon" href="<?= esc(base_url('assets/img/project-task-logo-2.ico')) ?>" type="image/png">
+    <link rel="icon" href="<?= esc(base_url('assets/img/Neon_Blue_P_Logo.png')) ?>" type="image/png">
     <link rel="stylesheet" href="<?= esc(base_url('assets/ptms.css')) ?>">
     <script src="<?= esc(base_url('assets/ptms.js')) ?>" defer></script>
 </head>
@@ -14,7 +14,7 @@
 <body>
     <a class="skip-link" href="#content">Skip to content</a>
     <div id="page-loading" class="page-loading" role="status" hidden><span class="sr-only">Loading</span></div>
-    <?php $brandLogo = base_url('assets/img/Project and Task Management Logo-02.png'); ?>
+    <?php $brandLogo = base_url('assets/img/Neon_Blue_PTMS_Circle_Logo.png'); ?>
     <div class="<?= $account === null ? 'guest-shell' : 'workspace' ?>">
         <?php if ($account !== null): ?>
             <aside class="sidebar">

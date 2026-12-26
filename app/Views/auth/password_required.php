@@ -1,6 +1,6 @@
 <section class="panel auth-panel password-required" aria-labelledby="password-required-title">
     <header>
-        <img class="password-logo" src="<?= esc(base_url('assets/img/Project and Task Management Logo-02.png')) ?>"
+        <img class="password-logo" src="<?= esc(base_url('assets/img/Neon_Blue_PTMS_Circle_Logo.png')) ?>"
             width="156" height="104" alt="">
         <h1 id="password-required-title">
             <?php if ($passwordAge !== null): ?>
